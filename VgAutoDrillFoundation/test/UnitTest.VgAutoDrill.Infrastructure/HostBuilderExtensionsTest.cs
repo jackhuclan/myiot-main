@@ -13,7 +13,7 @@ public class HostBuilderExtensionsTest
     {
         var host = Host.CreateDefaultBuilder()
             .ConfigureHostConfiguration(configurationBuilder => configurationBuilder.AddJsonFile("PluginAppSettings2.json"))
-            .ConfigureServices(HostBuilderExtensions.ConfigurePlugins)
+            .UsePlugins()
             .Build();
         _ = host.RunAsync();
 
@@ -36,7 +36,7 @@ public class HostBuilderExtensionsTest
     {
         var host = Host.CreateDefaultBuilder()
             .ConfigureHostConfiguration(configurationBuilder => configurationBuilder.AddJsonFile("PluginAppSettings.json"))
-            .ConfigureServices(HostBuilderExtensions.ConfigurePlugins)
+            .UsePlugins()
             .Build();
         _ = host.RunAsync();
 

@@ -4,12 +4,9 @@ using Microsoft.Extensions.Hosting;
 
 namespace VgAutoDrill.Infrastructure.Plugin;
 
-public class HostBuilderExtensions
+public static class HostBuilderExtensions
 {
-    /// <summary>
-    /// make sure to call this method just before calling Build() on the HostBuilder.
-    /// </summary>
-    public static Action<HostBuilderContext, IServiceCollection> ConfigurePlugins = (hostBuilderContext, services) =>
+    private static Action<HostBuilderContext, IServiceCollection> _configurePlugins = (hostBuilderContext, services) =>
     {
         var options = hostBuilderContext.Configuration.GetSection(nameof(PluginSetupOptions)).Get<PluginSetupOptions>();
         if (options == null) return;
@@ -30,4 +27,13 @@ public class HostBuilderExtensions
             services.AddSingleton(hostBuilderContext.Configuration);
         }
     };
+
+    /// <summary>
+    /// make sure to call this method just before calling Build() on the HostBuilder.
+    /// </summary>
+    public static IHostBuilder UsePlugins(this IHostBuilder hostBuilder)
+    {
+        return hostBuilder.ConfigureServices(HostBuilderExtensions._configurePlugins);
+    }
 }
+

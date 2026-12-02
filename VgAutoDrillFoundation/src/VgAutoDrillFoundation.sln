@@ -1,7 +1,7 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
-# Visual Studio Version 17
-VisualStudioVersion = 17.0.31903.59
+# Visual Studio Version 18
+VisualStudioVersion = 18.12.12412.261 stable
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "VgAutoDrill.Fundation", "VgAutoDrill.Fundation\VgAutoDrill.Fundation.csproj", "{054A3699-E41B-4C28-B3FD-F40BA6671BFF}"
 EndProject
@@ -16,6 +16,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "docs", "docs", "{34B556EE-1
 		..\.editorconfig = ..\.editorconfig
 		..\Build-Pack.ps1 = ..\Build-Pack.ps1
 		..\Directory.Build.props = ..\Directory.Build.props
+		..\docs\README.md = ..\docs\README.md
+		..\docs\readme.zh-CN.md = ..\docs\readme.zh-CN.md
 		releaseNotes.md = releaseNotes.md
 		UpdateConfiglog.txt = UpdateConfiglog.txt
 	EndProjectSection

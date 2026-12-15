@@ -1,7 +1,7 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 18
-VisualStudioVersion = 18.12.12412.261 stable
+VisualStudioVersion = 18.12.12412.261
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "VgAutoDrill.Fundation", "VgAutoDrill.Fundation\VgAutoDrill.Fundation.csproj", "{054A3699-E41B-4C28-B3FD-F40BA6671BFF}"
 EndProject
@@ -16,6 +16,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "docs", "docs", "{34B556EE-1
 		..\.editorconfig = ..\.editorconfig
 		..\Build-Pack.ps1 = ..\Build-Pack.ps1
 		..\Directory.Build.props = ..\Directory.Build.props
+		..\Directory.Packages.props = ..\Directory.Packages.props
 		..\docs\README.md = ..\docs\README.md
 		..\docs\readme.zh-CN.md = ..\docs\readme.zh-CN.md
 		releaseNotes.md = releaseNotes.md
@@ -47,6 +48,12 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PipeClientTest", "..\test\PipeClientTest\PipeClientTest.csproj", "{F3C667D3-6191-4E78-B73B-339044A2D52C}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "VegaIot.External.AgvEntity", "VegaIot.External.AgvEntity\VegaIot.External.AgvEntity.csproj", "{260E80D7-0C4E-4959-0CA6-36D2BA600F96}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "DemoContract", "..\test\DemoContract\DemoContract.csproj", "{DEFB7BC2-9713-42A2-B88D-55314A4E7FF5}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "DemoPlugin", "..\test\DemoPlugin\DemoPlugin.csproj", "{6B18B7D1-16E9-4FEA-8943-4DBFD5894A16}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "DemoConsole", "..\test\DemoConsole\DemoConsole.csproj", "{0167D462-6EF4-406F-A98D-1A5044C9B492}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -107,6 +114,18 @@ Global
 		{260E80D7-0C4E-4959-0CA6-36D2BA600F96}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{260E80D7-0C4E-4959-0CA6-36D2BA600F96}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{260E80D7-0C4E-4959-0CA6-36D2BA600F96}.Release|Any CPU.Build.0 = Release|Any CPU
+		{DEFB7BC2-9713-42A2-B88D-55314A4E7FF5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{DEFB7BC2-9713-42A2-B88D-55314A4E7FF5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{DEFB7BC2-9713-42A2-B88D-55314A4E7FF5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{DEFB7BC2-9713-42A2-B88D-55314A4E7FF5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6B18B7D1-16E9-4FEA-8943-4DBFD5894A16}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6B18B7D1-16E9-4FEA-8943-4DBFD5894A16}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6B18B7D1-16E9-4FEA-8943-4DBFD5894A16}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6B18B7D1-16E9-4FEA-8943-4DBFD5894A16}.Release|Any CPU.Build.0 = Release|Any CPU
+		{0167D462-6EF4-406F-A98D-1A5044C9B492}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{0167D462-6EF4-406F-A98D-1A5044C9B492}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{0167D462-6EF4-406F-A98D-1A5044C9B492}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{0167D462-6EF4-406F-A98D-1A5044C9B492}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -126,6 +145,9 @@ Global
 		{A87A56D7-7A5E-439C-9EBC-A8AAE5509CA5} = {F1EED557-C7C6-48E8-9569-85FAEC963618}
 		{F3C667D3-6191-4E78-B73B-339044A2D52C} = {F1EED557-C7C6-48E8-9569-85FAEC963618}
 		{260E80D7-0C4E-4959-0CA6-36D2BA600F96} = {F8C92B51-C88C-4238-A28C-CA6CB4813F1B}
+		{DEFB7BC2-9713-42A2-B88D-55314A4E7FF5} = {F1EED557-C7C6-48E8-9569-85FAEC963618}
+		{6B18B7D1-16E9-4FEA-8943-4DBFD5894A16} = {F1EED557-C7C6-48E8-9569-85FAEC963618}
+		{0167D462-6EF4-406F-A98D-1A5044C9B492} = {F1EED557-C7C6-48E8-9569-85FAEC963618}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {5067A50B-55AD-43DA-ABAB-56354A3BF7F4}

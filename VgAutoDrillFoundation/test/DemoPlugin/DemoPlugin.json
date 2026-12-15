@@ -1,0 +1,7 @@
+{
+  "GreetingPluginOptions": {
+    "Message": "你好，这是通过配置文件注入的插件",
+    "DefaultName": "访客",
+    "PluginTag": "DemoPlugin"
+  }
+}

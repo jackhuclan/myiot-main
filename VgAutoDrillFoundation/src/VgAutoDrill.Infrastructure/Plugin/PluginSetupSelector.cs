@@ -37,7 +37,7 @@ internal class PluginSetupSelector
         {
             var absolutePath = assemblyEntry.PluginDirectory;
             if (!Path.IsPathRooted(absolutePath))
-                absolutePath = Path.Combine(absolutePath, AppDomain.CurrentDomain.BaseDirectory);
+                absolutePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, absolutePath);
 
             var pluginPath = Path.Combine(absolutePath, assemblyEntry.AssemblyFileName);
 

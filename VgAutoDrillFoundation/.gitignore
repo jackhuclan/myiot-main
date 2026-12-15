@@ -1,6 +1,8 @@
 # Folders
 bin/
 obj/
+.workbuddy/
+test/DemoPlugin/plugins/
 .dotnet/
 .nuget/
 .packages/

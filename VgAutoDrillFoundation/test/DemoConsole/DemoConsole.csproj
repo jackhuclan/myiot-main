@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<TargetFramework>net8.0</TargetFramework>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<Description>演示宿主：通过配置文件加载并验证插件注入</Description>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.Extensions.Configuration" />
+		<PackageReference Include="Microsoft.Extensions.Configuration.Json" />
+		<PackageReference Include="Microsoft.Extensions.Hosting" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\src\VgAutoDrill.Infrastructure\VgAutoDrill.Infrastructure.csproj" />
+		<!-- 宿主仅依赖契约，编译期不感知插件实现 -->
+		<ProjectReference Include="..\DemoContract\DemoContract.csproj"/>
+		<!-- 仅用于构建并部署插件程序集到 plugins/DemoPlugin，不引入编译期类型依赖 -->
+		<ProjectReference Include="..\DemoPlugin\DemoPlugin.csproj" ReferenceOutputAssembly="false" OutputItemType="Content" CopyToOutputDirectory="Always" Link="plugins\DemoPlugin\DemoPlugin.dll"/>
+	</ItemGroup>
+
+	<ItemGroup>
+		<None Update="appsettings.json">
+			<CopyToOutputDirectory>Always</CopyToOutputDirectory>
+		</None>
+		<!-- 插件自带配置需与插件程序集一起输出到 plugins/DemoPlugin，供插件 Install 时加载 -->
+		<None Include="..\DemoPlugin\DemoPlugin.json" Link="plugins\DemoPlugin\DemoPlugin.json">
+			<CopyToOutputDirectory>Always</CopyToOutputDirectory>
+		</None>
+	</ItemGroup>
+
+</Project>

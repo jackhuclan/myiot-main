@@ -1,17 +1,29 @@
 ﻿using System.Reflection;
+using Microsoft.Extensions.Configuration;
 
 namespace VgAutoDrill.Infrastructure.Plugin;
 
-internal class PluginSetupSelector
+/// <summary>
+/// 插件发现的集中入口：统一完成“从宿主配置读取 PluginSetupOptions → 加载程序集 → 创建 PluginSetupItem”。
+/// 所有中间状态都是单次调用的局部变量，避免共享静态集合导致跨调用/并发污染。
+/// </summary>
+internal static class PluginSetupSelector
 {
-    private static HashSet<PluginSetupDescriptor> _pluginSetupDescriptors = new();
+    public static List<IPluginSetupItem> LoadFrom(IConfiguration configuration)
+    {
+        var options = configuration.GetSection(nameof(PluginSetupOptions)).Get<PluginSetupOptions>();
+        return options is null ? new List<IPluginSetupItem>() : LoadFrom(options);
+    }
 
     public static List<IPluginSetupItem> LoadFrom(PluginSetupOptions pluginOptions)
     {
-        PopulatePluginSetupItems(pluginOptions);
         var pluginSetupItems = new List<IPluginSetupItem>();
+        if (pluginOptions is null || pluginOptions.Count == 0)
+        {
+            return pluginSetupItems;
+        }
 
-        foreach (var setupItemDescriptor in _pluginSetupDescriptors)
+        foreach (var setupItemDescriptor in PopulatePluginSetupItems(pluginOptions))
         {
             var pluginSetupItem = setupItemDescriptor.Create();
             if (pluginSetupItem != null)
@@ -23,10 +35,9 @@ internal class PluginSetupSelector
         return pluginSetupItems;
     }
 
-    private static void PopulatePluginSetupItems(PluginSetupOptions pluginOptions)
+    private static HashSet<PluginSetupDescriptor> PopulatePluginSetupItems(PluginSetupOptions pluginOptions)
     {
-        if (!pluginOptions.Any()) return;
-        _pluginSetupDescriptors.Clear();
+        var pluginSetupDescriptors = new HashSet<PluginSetupDescriptor>();
 
         var disabledPluginNames = pluginOptions.Where(x => !x.Enabled)
             .Select(x => x.PluginName)
@@ -52,7 +63,7 @@ internal class PluginSetupSelector
 
             foreach (var pluginSetupItemType in pluginSetupItemTypeList)
             {
-                _pluginSetupDescriptors.Add(new PluginSetupDescriptor(
+                pluginSetupDescriptors.Add(new PluginSetupDescriptor(
                     pluginPath,
                     assemblyEntry.PluginName,
                     assembly,
@@ -61,5 +72,7 @@ internal class PluginSetupSelector
                     ));
             }
         }
+
+        return pluginSetupDescriptors;
     }
 }

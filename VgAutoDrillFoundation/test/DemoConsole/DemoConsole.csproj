@@ -2,9 +2,6 @@
 
 	<PropertyGroup>
 		<OutputType>Exe</OutputType>
-		<TargetFramework>net8.0</TargetFramework>
-		<ImplicitUsings>enable</ImplicitUsings>
-		<Nullable>enable</Nullable>
 		<Description>演示宿主：通过配置文件加载并验证插件注入</Description>
 	</PropertyGroup>
 

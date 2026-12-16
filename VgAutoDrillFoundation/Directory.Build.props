@@ -6,4 +6,16 @@
     <WebPage>http://www.vegagroup.cn/</WebPage>
     <Authors>AutoDrill Team</Authors>
   </PropertyGroup>
+
+  <!--
+    集中管理：所有项目共享的构建不变量。
+    MSBuild 会从项目目录向上自动发现并导入本文件，因此在 csproj 中删除同名声明后即继承此处取值；
+    个别项目如需不同取值，可在该项目自身的 PropertyGroup 中覆盖（项目内声明优先于本文件）。
+    请勿再在 .csproj 中重复声明以下属性，升级时只改本处。
+  -->
+  <PropertyGroup Label="Shared build defaults">
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
 </Project>

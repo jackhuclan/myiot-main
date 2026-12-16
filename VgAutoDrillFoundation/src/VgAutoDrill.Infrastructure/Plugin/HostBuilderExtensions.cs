@@ -8,10 +8,7 @@ public static class HostBuilderExtensions
 {
     private static Action<HostBuilderContext, IServiceCollection> _configurePlugins = (hostBuilderContext, services) =>
     {
-        var options = hostBuilderContext.Configuration.GetSection(nameof(PluginSetupOptions)).Get<PluginSetupOptions>();
-        if (options == null) return;
-
-        var plugins = PluginSetupSelector.LoadFrom(options);
+        var plugins = PluginSetupSelector.LoadFrom(hostBuilderContext.Configuration);
         if (plugins.Any())
         {
             var configBuilder = new ConfigurationBuilder();

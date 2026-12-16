@@ -146,10 +146,13 @@ The flow in one sentence: `UsePlugins()` reads the enabled plugin entries from c
 |-----------|------|----------------|
 | `IHostBuilder.UsePlugins()` | Host extension | Entry point of the framework. Hooks a `ConfigureServices` callback that loads and installs all enabled plugins. Must be called **just before** `Build()`. An `IServiceCollection` overload is also available for scenarios without a `HostBuilder`. |
 | `PluginSetupOptions` | Configuration model | The `List<PluginEntry>` bound from the `PluginSetupOptions` section of the host configuration. |
-| `PluginEntry` | Configuration model | One plugin declaration: `Enabled` (on/off switch), `PluginDirectory` (plugin directory, defaults to the app base directory), `AssemblyFileName` (plugin assembly file, supports wildcards), `PluginName` (class name of the plugin's setup type). |
-| `PluginSetupSelector` | Loader (internal) | Filters the enabled entries, loads the plugin assemblies via `Assembly.LoadFrom`, discovers non-abstract `IPluginSetupItem` implementations whose class name matches `PluginName`, and creates descriptors. |
+| `PluginEntry` | Configuration model | One plugin declaration: `Enabled` (on/off switch), `PluginDirectory` (plugin directory, defaults to the app base directory), `AssemblyFileName` (plugin assembly file, supports wildcards), `PluginName` (class name of the plugin's setup type), `LoadMode` (`Static` default / `Dynamic`). |
+| `PluginSetupSelector` | Loader (internal) | Filters enabled entries with `LoadMode=Static`, loads the plugin assemblies via `Assembly.LoadFrom`, discovers non-abstract `IPluginSetupItem` implementations whose class name matches `PluginName`, and creates descriptors. |
 | `PluginSetupDescriptor` | Descriptor | Immutable description of a plugin (file path, name, assembly, setup type, `PluginEntry`). Its `Create()` instantiates the setup class. |
 | `IPluginSetupItem` | Plugin contract | The interface every plugin implements: exposes `PluginDescriptor` and performs `Install(IServiceCollection, IConfigurationBuilder)` — self-registration of configuration and services. |
+| `IDynamicPluginSetup` | Optional lifecycle contract | Extends `IPluginSetupItem` with `OnLoaded(IServiceProvider)` / `OnUnloading()` callbacks; legacy plugins can still load in `Dynamic` mode without implementing it. |
+| `IPluginManager` / `PluginHandle` | Dynamic runtime | Manages `LoadMode=Dynamic` plugins at runtime: `Load` / `UnloadAsync` / `ReloadAsync` / `LoadConfiguredPlugins` / `GetService<T>`; the handle resolves services from the plugin's isolated container. |
+| `AddPluginRuntime()` | Host extension | Registers `IPluginManager` and a hosted startup loader for dynamic plugins; without it the host behaves exactly as in static mode. |
 
 ## 7. Plugin Extension Mechanism
 
@@ -249,6 +252,78 @@ internal class YourPluginSetup : IPluginSetupItem
 ### 8.6 Enable / disable a plugin
 
 Edit the host's `appsettings.json` only — set `"Enabled": true` to turn a plugin on, `"Enabled": false` to turn it off completely (the plugin stays invisible to the host). No recompile, no host change.
+
+### 8.7 Dynamic loading (runtime hot-swap) and static-mode compatibility
+
+Add `"LoadMode": "Dynamic"` to a plugin entry to opt into dynamic mode; when omitted it defaults to `Static`, so existing configuration and legacy plugins require no changes:
+
+```json
+{
+  "PluginSetupOptions": [
+    {
+      "PluginDirectory": "plugins/DemoPlugin",
+      "AssemblyFileName": "DemoPlugin.dll",
+      "PluginName": "DemoPluginSetup",
+      "LoadMode": "Dynamic",
+      "Enabled": true
+    }
+  ]
+}
+```
+
+Host registration and usage:
+
+```csharp
+services.AddPlugin(configuration);        // existing static path is unchanged (skips LoadMode=Dynamic entries)
+services.AddPluginRuntime(configuration); // registers dynamic runtime; manages LoadMode=Dynamic entries only
+
+var manager = provider.GetRequiredService<IPluginManager>();
+
+// In a Generic Host, enabled Dynamic entries are loaded automatically by an IHostedService on startup;
+// without a Host, load manually:
+var handle = manager.Load(dynamicEntry);                       // load at runtime
+var greeting = handle.GetService<IGreetingPlugin>();           // resolve from the plugin's isolated container
+await manager.ReloadAsync(dynamicEntry.PluginName);            // unload and load again
+await manager.UnloadAsync(dynamicEntry.PluginName);            // unload (handle becomes invalid)
+```
+
+#### 8.7.1 Contracts and registration
+
+| Type | Role | Contract |
+|------|------|----------|
+| `IPluginSetupItem` | Required plugin contract | Implements `Install(IServiceCollection, IConfigurationBuilder)`; `PluginDescriptor` exposes the assembly path and entry |
+| `IDynamicPluginSetup` | Optional lifecycle contract | Adds `OnLoaded(IServiceProvider)` and `OnUnloading()`; legacy plugins work without it |
+| `IPluginManager` | Dynamic runtime | `Load` / `LoadConfiguredPlugins` / `UnloadAsync` / `ReloadAsync` / `GetService<T>` |
+| `PluginHandle` | Runtime handle | `IsLoaded`, `Services`, `GetService<T>()`; invalidated on unload |
+| `PluginEntry` | Configuration entry | `Enabled`, `PluginDirectory` (relative paths resolve against the host base directory), `AssemblyFileName`, `PluginName`, `LoadMode` |
+
+Discovery and registration: `PluginSetupOptions` is an array of `PluginEntry`; the runtime locates the assembly from `PluginDirectory + AssemblyFileName`, finds the non-abstract `IPluginSetupItem` type whose class name exactly equals `PluginName`, instantiates it via `PluginSetupDescriptor` (constructor receives the descriptor), and calls `Install` against the plugin's own container. Dynamic plugins never enter the host container; resolve their services through the handle or `IPluginManager.GetService<T>(pluginName)`.
+
+Load / unload flow:
+
+1. Validate `Enabled=true`, `LoadMode=Dynamic`, non-empty `PluginName` and no duplicate load; resolve the assembly path and require the file to exist.
+2. Create a collectible `DynamicPluginLoadContext`, load the entry assembly, find the setup type and instantiate it.
+3. Build an isolated `IServiceCollection` and a `ConfigurationBuilder` seeded with host configuration; `Install` adds plugin JSON configuration and services.
+4. Build the plugin `ServiceProvider`; if the setup implements `IDynamicPluginSetup`, call `OnLoaded(provider)`.
+5. Publish `PluginHandle` and context. Any failure rolls back in reverse order (`OnUnloading` → dispose provider → unload ALC) and leaves no name registered, so a retry is possible.
+6. `UnloadAsync` removes the plugin from the index, marks the handle unloaded, calls `OnUnloading`, disposes the plugin provider and unloads the ALC. `ReloadAsync` unloads and loads a fresh instance from the same entry. `DisposeAsync` unloads every dynamic plugin.
+
+Enable / disable rules:
+
+| Entry state | `AddPlugin()` / `UsePlugins()` (static) | Dynamic runtime |
+|-------------|----------------------------------------|-----------------|
+| `Enabled=true`, `LoadMode=Static` (default) | Loaded into the host container at startup; cannot be hot-unloaded | Ignored by `LoadConfiguredPlugins`; `Load` rejects it |
+| `Enabled=true`, `LoadMode=Dynamic` | Skipped | Loaded at host startup after `AddPluginRuntime()`; can be loaded/unloaded/reloaded at runtime |
+| `Enabled=false` | Excluded from static discovery | Skipped by `LoadConfiguredPlugins`; explicit `Load` throws `InvalidOperationException` |
+| Missing / empty configuration | No plugins loaded | No plugins loaded |
+
+Error handling strategy:
+
+- **Startup batch loading** (`LoadConfiguredPlugins`): each entry is isolated; a failure is logged and skipped, while remaining plugins and host startup continue.
+- **Explicit `Load`**: invalid arguments/mode, missing assembly or setup type, `Install` or `OnLoaded` failures propagate to the caller; the plugin provider and collectible ALC are disposed before rethrowing.
+- **`OnLoaded` rollback**: the runtime best-effort calls `OnUnloading()` (its exception is logged without masking the original), disposes the plugin provider, unloads the ALC and rethrows.
+- **Unload**: exceptions from `OnUnloading` or provider disposal are logged; the ALC is still unloaded and the handle is still retired, and `UnloadAsync` returns `true`. Unloading an unknown plugin returns `false`.
+- **Reload / disposed manager**: reloading an unknown plugin or using a disposed manager throws and never leaves a half-loaded registration.
 
 ## 9. Applicable Scenarios
 

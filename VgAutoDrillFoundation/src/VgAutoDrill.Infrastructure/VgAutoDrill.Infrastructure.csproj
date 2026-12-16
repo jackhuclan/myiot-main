@@ -22,4 +22,7 @@
     <PackageReference Include="System.Linq.Expressions" />
     <PackageReference Include="xunit.extensibility.core" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="UnitTest.VgAutoDrill.Infrastructure" />
+  </ItemGroup>
 </Project>

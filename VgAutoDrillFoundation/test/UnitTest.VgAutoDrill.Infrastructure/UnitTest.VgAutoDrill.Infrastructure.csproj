@@ -30,7 +30,17 @@
     <ProjectReference Include="..\..\src\VgAutoDrill.Fundation.Utils\VgAutoDrill.Fundation.Utils.csproj" />
     <ProjectReference Include="..\..\src\VgAutoDrill.Infrastructure\VgAutoDrill.Infrastructure.csproj" />
     <ProjectReference Include="..\DemoPlugin\DemoPlugin.csproj" />
+    <!-- 仅部署为待加载的动态插件程序集，不引入编译期引用 -->
+    <ProjectReference Include="..\DynamicPlugin\DynamicPlugin.csproj"
+                      ReferenceOutputAssembly="false"
+                      OutputItemType="Content"
+                      CopyToOutputDirectory="Always"
+                      Link="plugins\DynamicPlugin\DynamicPlugin.dll" />
   </ItemGroup>
+
+  <!-- 动态插件测试：DemoPlugin 的 JSON 配置按插件目录布局部署到 plugins\DemoPlugin -->
+  <Import Project="..\DemoPlugin\DemoPlugin.props" />
+  <Import Project="..\DemoPlugin\DemoPlugin.targets" />
   <ItemGroup>
     <None Update="conf\Plugin2.json">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>

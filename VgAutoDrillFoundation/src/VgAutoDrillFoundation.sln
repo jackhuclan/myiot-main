@@ -17,6 +17,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "docs", "docs", "{34B556EE-1
 		..\Build-Pack.ps1 = ..\Build-Pack.ps1
 		..\Directory.Build.props = ..\Directory.Build.props
 		..\Directory.Packages.props = ..\Directory.Packages.props
+		..\global.json = ..\global.json
 		..\docs\README.md = ..\docs\README.md
 		..\docs\readme.zh-CN.md = ..\docs\readme.zh-CN.md
 		releaseNotes.md = releaseNotes.md

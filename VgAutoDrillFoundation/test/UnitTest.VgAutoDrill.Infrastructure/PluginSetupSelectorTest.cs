@@ -42,6 +42,51 @@ public class PluginSetupSelectorTest
         Assert.Null(pluginOptions2?.MyProperty);
     }
 
+    [Fact]
+    public void LoadMode_DefaultsToStatic_WhenAbsentInConfiguration()
+    {
+        var pluginSetupOptions = ConfigurePluginSetupOptionsModel("PluginAppSettings.json");
+        Assert.All(pluginSetupOptions, entry => Assert.Equal(PluginLoadMode.Static, entry.LoadMode));
+    }
+
+    [Fact]
+    public void StaticLoading_SkipsDynamicModeEntries()
+    {
+        var pluginSetupOptions = new PluginSetupOptions
+        {
+            new PluginEntry
+            {
+                Enabled = true,
+                PluginDirectory = ".",
+                AssemblyFileName = "UnitTest.VgAutoDrill.Infrastructure.dll",
+                PluginName = "FakePluginSetup",
+                LoadMode = PluginLoadMode.Static
+            },
+            new PluginEntry
+            {
+                Enabled = true,
+                PluginDirectory = ".",
+                AssemblyFileName = "UnitTest.VgAutoDrill.Infrastructure.dll",
+                PluginName = "FakePluginSetup2",
+                LoadMode = PluginLoadMode.Dynamic
+            }
+        };
+
+        var pluginSetupItems = PluginSetupSelector.LoadFrom(pluginSetupOptions);
+        var item = Assert.Single(pluginSetupItems);
+        Assert.Equal("FakePluginSetup", item.PluginDescriptor.PluginName);
+    }
+
+    [Fact]
+    public void LoadFrom_DoesNotLeakDescriptorsAcrossCalls()
+    {
+        var pluginSetupOptions = ConfigurePluginSetupOptionsModel("PluginAppSettings.json");
+        Assert.Equal(2, PluginSetupSelector.LoadFrom(pluginSetupOptions).Count);
+
+        // 空配置再次发现不得复用上一次调用的静态描述符
+        Assert.Empty(PluginSetupSelector.LoadFrom(new PluginSetupOptions()));
+    }
+
     private static ServiceProvider ConfigurePluginSetupOptions(string jsonFile)
     {
         var serviceCollection = new ServiceCollection();
@@ -56,5 +101,15 @@ public class PluginSetupSelectorTest
 
         var serviceProvider = serviceCollection.BuildServiceProvider();
         return serviceProvider;
+    }
+
+    private static PluginSetupOptions ConfigurePluginSetupOptionsModel(string jsonFile)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddJsonFile(jsonFile)
+            .Build();
+        var pluginSetupOptions = new PluginSetupOptions();
+        configuration.GetSection(nameof(PluginSetupOptions)).Bind(pluginSetupOptions);
+        return pluginSetupOptions;
     }
 }

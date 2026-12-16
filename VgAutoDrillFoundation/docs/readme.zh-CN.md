@@ -146,10 +146,13 @@ flowchart TB
 |------|------|------|
 | `IHostBuilder.UsePlugins()` | 宿主扩展 | 框架入口。挂接一个 `ConfigureServices` 回调，加载并安装所有已启用的插件。必须在 `Build()` **之前**调用。另提供 `IServiceCollection` 重载，用于不使用 `HostBuilder` 的场景。 |
 | `PluginSetupOptions` | 配置模型 | 从主程序配置的 `PluginSetupOptions` 节绑定的 `List<PluginEntry>`。 |
-| `PluginEntry` | 配置模型 | 一条插件声明：`Enabled`（启用开关）、`PluginDirectory`（插件所在目录，默认为应用基目录）、`AssemblyFileName`（插件程序集文件名，支持通配符）、`PluginName`（插件 Setup 类的类名）。 |
-| `PluginSetupSelector` | 加载器（内部） | 过滤已启用的配置项，通过 `Assembly.LoadFrom` 加载插件程序集，发现类名与 `PluginName` 匹配的非抽象 `IPluginSetupItem` 实现，并创建描述符。 |
+| `PluginEntry` | 配置模型 | 一条插件声明：`Enabled`（启用开关）、`PluginDirectory`（插件所在目录，默认为应用基目录）、`AssemblyFileName`（插件程序集文件名，支持通配符）、`PluginName`（插件 Setup 类的类名）、`LoadMode`（加载方式，`Static` 默认 / `Dynamic`）。 |
+| `PluginSetupSelector` | 加载器（内部） | 过滤已启用且 `LoadMode=Static` 的配置项，通过 `Assembly.LoadFrom` 加载插件程序集，发现类名与 `PluginName` 匹配的非抽象 `IPluginSetupItem` 实现，并创建描述符。 |
 | `PluginSetupDescriptor` | 描述符 | 插件的不可变描述（文件路径、名称、程序集、Setup 类型、`PluginEntry`）。其 `Create()` 实例化 Setup 类。 |
 | `IPluginSetupItem` | 插件契约 | 每个插件必须实现的接口：暴露 `PluginDescriptor`，并执行 `Install(IServiceCollection, IConfigurationBuilder)`——完成配置与服务的自注册。 |
+| `IDynamicPluginSetup` | 可选生命周期契约 | 继承 `IPluginSetupItem`，增加 `OnLoaded(IServiceProvider)` / `OnUnloading()` 生命周期回调；旧插件无需实现也可按 `Dynamic` 模式加载。 |
+| `IPluginManager` / `PluginHandle` | 动态运行时 | 管理 `LoadMode=Dynamic` 插件的运行期 `Load` / `UnloadAsync` / `ReloadAsync` / `LoadConfiguredPlugins` / `GetService<T>`；句柄可解析插件独立容器中的服务。 |
+| `AddPluginRuntime()` | 宿主扩展 | 注册 `IPluginManager` 与启动时自动加载动态插件的 HostedService；未调用时宿主行为与静态加载模式完全一致。 |
 
 ## 7. 插件扩展机制
 
@@ -249,6 +252,78 @@ internal class YourPluginSetup : IPluginSetupItem
 ### 8.6 启用 / 禁用插件
 
 只需编辑主程序的 `appsettings.json`：置 `"Enabled": true` 启用插件，置 `"Enabled": false` 则插件完全关闭（主程序完全不感知）。无需重新编译，主程序零改动。
+
+### 8.7 动态加载（运行期热插拔）与静态模式兼容
+
+配置中增加 `"LoadMode": "Dynamic"` 即启用动态模式；不配置时默认为 `Static`，老配置与老插件零改动：
+
+```json
+{
+  "PluginSetupOptions": [
+    {
+      "PluginDirectory": "plugins/DemoPlugin",
+      "AssemblyFileName": "DemoPlugin.dll",
+      "PluginName": "DemoPluginSetup",
+      "LoadMode": "Dynamic",
+      "Enabled": true
+    }
+  ]
+}
+```
+
+宿主注册与调用：
+
+```csharp
+services.AddPlugin(configuration);        // 原有静态路径保持不变（自动跳过 LoadMode=Dynamic 的条目）
+services.AddPluginRuntime(configuration); // 注册动态插件运行时，仅管理 LoadMode=Dynamic 的条目
+
+var manager = provider.GetRequiredService<IPluginManager>();
+
+// Generic Host 启动时由 IHostedService 自动加载配置中 Enabled 且 LoadMode=Dynamic 的插件；
+// 无 Host 场景可手动加载：
+var handle = manager.Load(dynamicEntry);                       // 运行期加载
+var greeting = handle.GetService<IGreetingPlugin>();           // 从插件独立容器解析服务
+await manager.ReloadAsync(dynamicEntry.PluginName);            // 卸载并重新加载
+await manager.UnloadAsync(dynamicEntry.PluginName);            // 卸载（句柄失效）
+```
+
+#### 8.7.1 契约与注册方式
+
+| 类型 | 角色 | 契约 |
+|------|------|------|
+| `IPluginSetupItem` | 插件必需契约 | 实现 `Install(IServiceCollection, IConfigurationBuilder)` 完成配置与服务自注册；`PluginDescriptor` 提供程序集路径与配置条目 |
+| `IDynamicPluginSetup` | 可选生命周期契约 | 增加 `OnLoaded(IServiceProvider)` / `OnUnloading()`；旧插件不实现也可动态加载 |
+| `IPluginManager` | 动态运行时 | `Load` / `LoadConfiguredPlugins` / `UnloadAsync` / `ReloadAsync` / `GetService<T>` |
+| `PluginHandle` | 运行时句柄 | `IsLoaded`、`Services`、`GetService<T>()`；卸载后失效 |
+| `PluginEntry` | 配置条目 | `Enabled`、`PluginDirectory`（相对路径基于宿主基目录）、`AssemblyFileName`、`PluginName`、`LoadMode` |
+
+发现与注册：`PluginSetupOptions` 为 `PluginEntry` 数组，运行时按 `PluginDirectory + AssemblyFileName` 定位程序集，在其中查找非抽象且类名与 `PluginName` 精确匹配的 `IPluginSetupItem` 类型，经 `PluginSetupDescriptor` 实例化（构造函数接收描述符），再调用 `Install` 在插件独立容器中注册服务与配置。动态插件不进入宿主主容器，服务通过 `PluginHandle` 或 `IPluginManager.GetService<T>(pluginName)` 解析。
+
+加载 / 卸载流程：
+
+1. 校验 `Enabled=true`、`LoadMode=Dynamic`、`PluginName` 非空且未重复加载；解析程序集路径并确认文件存在。
+2. 创建可回收 `DynamicPluginLoadContext` 加载入口程序集，定位安装类并实例化。
+3. 创建独立 `IServiceCollection` 与叠加宿主配置的 `ConfigurationBuilder`，执行 `Install` 注册插件配置与服务。
+4. 构建插件 `ServiceProvider`；若安装类实现 `IDynamicPluginSetup` 则调用 `OnLoaded(provider)`。
+5. 发布 `PluginHandle` 与上下文；任一阶段失败按逆序回滚（`OnUnloading` → 释放容器 → 卸载 ALC），不占用插件名，可重试加载。
+6. `UnloadAsync` 先将插件移出索引并置句柄失效，再触发 `OnUnloading`、释放插件容器、卸载 ALC；`ReloadAsync` 用原条目重新加载并返回新句柄；`DisposeAsync` 卸载全部动态插件。
+
+启用 / 停用规则：
+
+| 配置状态 | `AddPlugin()` / `UsePlugins()` 静态路径 | 动态运行时 |
+|----------|----------------------------------------|------------|
+| `Enabled=true`、`LoadMode=Static`（默认） | 启动期装入宿主主容器，不可热卸载 | `LoadConfiguredPlugins` 忽略；`Load` 拒绝 |
+| `Enabled=true`、`LoadMode=Dynamic` | 跳过 | 调用 `AddPluginRuntime()` 后由宿主启动自动加载；运行期可 `Load` / `UnloadAsync` / `ReloadAsync` |
+| `Enabled=false` | 静态发现排除 | `LoadConfiguredPlugins` 跳过；显式 `Load` 抛 `InvalidOperationException` |
+| 配置缺失或为空 | 不加载任何插件 | 不加载任何插件 |
+
+错误处理策略：
+
+- **启动批量加载**（`LoadConfiguredPlugins`）：逐条隔离，单个条目失败仅记日志并跳过，不影响其余插件和宿主启动。
+- **显式 `Load`**：参数/模式非法、程序集或安装类缺失、`Install` 或 `OnLoaded` 失败均向调用方抛出；抛出前已释放插件容器与可回收 ALC。
+- **`OnLoaded` 回滚**：尽力调用 `OnUnloading()`（其异常只记日志，不覆盖原始异常），再释放容器、卸载 ALC 后重新抛出。
+- **卸载**：`OnUnloading` 或容器释放抛出的异常只记日志，仍完成 ALC 卸载与句柄回收，`UnloadAsync` 返回 `true`；卸载不存在的插件返回 `false`。
+- **重载/已释放**：重载未加载插件或使用已释放的管理器会抛出异常，不会残留半加载注册。
 
 ## 9. 适用场景
 

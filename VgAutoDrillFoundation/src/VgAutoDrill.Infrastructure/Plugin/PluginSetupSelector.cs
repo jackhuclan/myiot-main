@@ -44,7 +44,7 @@ internal static class PluginSetupSelector
             .Distinct()
             .ToList();
 
-        foreach (var assemblyEntry in pluginOptions.Where(x => x.Enabled))
+        foreach (var assemblyEntry in pluginOptions.Where(x => x.Enabled && x.LoadMode == PluginLoadMode.Static))
         {
             var absolutePath = assemblyEntry.PluginDirectory;
             if (!Path.IsPathRooted(absolutePath))

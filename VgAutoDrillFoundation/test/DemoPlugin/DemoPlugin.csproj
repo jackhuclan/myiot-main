@@ -23,14 +23,4 @@
 		<ProjectReference Include="..\..\src\VgAutoDrill.Infrastructure\VgAutoDrill.Infrastructure.csproj" />
 		<ProjectReference Include="..\DemoContract\DemoContract.csproj" />
 	</ItemGroup>
-
-	<ItemGroup>
-	  <None Update="DemoPlugin.json">
-	    <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-	  </None>
-	  <None Update="conf\Extra.json">
-	    <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-	  </None>
-	</ItemGroup>
-
 </Project>

@@ -12,7 +12,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<ProjectReference Include="..\..\src\VgAutoDrill.Infrastructure\VgAutoDrill.Infrastructure.csproj" />
+		<ProjectReference Include="..\..\src\VgAutoDrill.Infrastructure.Plugin\VgAutoDrill.Infrastructure.Plugin.csproj" />
 		<!-- 宿主仅依赖契约，编译期不感知插件实现 -->
 		<ProjectReference Include="..\DemoContract\DemoContract.csproj" />
 	</ItemGroup>

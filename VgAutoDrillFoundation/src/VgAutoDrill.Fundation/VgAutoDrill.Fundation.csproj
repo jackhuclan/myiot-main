@@ -37,6 +37,7 @@
     <ProjectReference Include="..\VgAutoDrill.Fundation.Iot\VgAutoDrill.Fundation.Iot.csproj" PrivateAssets="All" />
     <ProjectReference Include="..\VgAutoDrill.Fundation.Utils\VgAutoDrill.Fundation.Utils.csproj" PrivateAssets="All" />
     <ProjectReference Include="..\VgAutoDrill.Infrastructure\VgAutoDrill.Infrastructure.csproj" PrivateAssets="All" />
+    <ProjectReference Include="..\VgAutoDrill.Infrastructure.Plugin\VgAutoDrill.Infrastructure.Plugin.csproj" PrivateAssets="All" />
     <ProjectReference Include="..\tools\VgAutoDrill.OpenAPI\VgAutoDrill.OpenAPI.csproj" PrivateAssets="All" />
   </ItemGroup>
   <ItemGroup>
@@ -47,17 +48,20 @@
   <Target Name="IncludeP2PAssets">
     <ItemGroup>
       <BuildOutputInPackage Include="$(OutputPath)VgAutoDrill.Infrastructure.dll" />
+      <BuildOutputInPackage Include="$(OutputPath)VgAutoDrill.Infrastructure.Plugin.dll" />
       <BuildOutputInPackage Include="$(OutputPath)VgAutoDrill.Fundation.CNC.dll" />
       <BuildOutputInPackage Include="$(OutputPath)VgAutoDrill.Fundation.Iot.dll" />
       <BuildOutputInPackage Include="$(OutputPath)VgAutoDrill.Fundation.Utils.dll" />
       <BuildOutputInPackage Include="$(OutputPath)VgAutoDrill.OpenAPI.dll" />
       <BuildOutputInPackage Include="$(OutputPath)VgAutoDrill.Infrastructure.xml" />
+      <BuildOutputInPackage Include="$(OutputPath)VgAutoDrill.Infrastructure.Plugin.xml" />
       <BuildOutputInPackage Include="$(OutputPath)VgAutoDrill.Fundation.CNC.xml" />
       <BuildOutputInPackage Include="$(OutputPath)VgAutoDrill.Fundation.Iot.xml" />
       <BuildOutputInPackage Include="$(OutputPath)VgAutoDrill.Fundation.Utils.xml" />
     </ItemGroup>
     <ItemGroup Condition="'$(Configuration)'=='Debug'">
       <BuildOutputInPackage Include="$(OutputPath)VgAutoDrill.Infrastructure.pdb" />
+      <BuildOutputInPackage Include="$(OutputPath)VgAutoDrill.Infrastructure.Plugin.pdb" />
       <BuildOutputInPackage Include="$(OutputPath)VgAutoDrill.Fundation.CNC.pdb" />
       <BuildOutputInPackage Include="$(OutputPath)VgAutoDrill.Fundation.Iot.pdb" />
       <BuildOutputInPackage Include="$(OutputPath)VgAutoDrill.Fundation.Utils.pdb" />

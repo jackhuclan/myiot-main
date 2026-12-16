@@ -29,6 +29,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\VgAutoDrill.Fundation.Utils\VgAutoDrill.Fundation.Utils.csproj" />
     <ProjectReference Include="..\..\src\VgAutoDrill.Infrastructure\VgAutoDrill.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\VgAutoDrill.Infrastructure.Plugin\VgAutoDrill.Infrastructure.Plugin.csproj" />
     <ProjectReference Include="..\DemoPlugin\DemoPlugin.csproj" />
     <!-- 仅部署为待加载的动态插件程序集，不引入编译期引用 -->
     <ProjectReference Include="..\DynamicPlugin\DynamicPlugin.csproj"

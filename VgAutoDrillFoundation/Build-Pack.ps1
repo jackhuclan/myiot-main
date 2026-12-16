@@ -40,4 +40,5 @@ exec { & dotnet pack .\src\VgAutoDrill.Fundation.CNC\VgAutoDrill.Fundation.CNC.c
 exec { & dotnet pack .\src\VgAutoDrill.Fundation.Iot\VgAutoDrill.Fundation.Iot.csproj -c $conf -o $artifacts --no-build}
 exec { & dotnet pack .\src\VgAutoDrill.Fundation.Utils\VgAutoDrill.Fundation.Utils.csproj -c $conf -o $artifacts --no-build}
 exec { & dotnet pack .\src\VgAutoDrill.Infrastructure\VgAutoDrill.Infrastructure.csproj -c $conf -o $artifacts --no-build}
+exec { & dotnet pack .\src\VgAutoDrill.Infrastructure.Plugin\VgAutoDrill.Infrastructure.Plugin.csproj -c $conf -o $artifacts --no-build}
 exec { & dotnet pack .\src\VegaIot.External.AgvEntity\VegaIot.External.AgvEntity.csproj -c $conf -o $artifacts --no-build}

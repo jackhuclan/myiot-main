@@ -56,6 +56,10 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "DemoPlugin", "..\test\DemoP
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "DemoConsole", "..\test\DemoConsole\DemoConsole.csproj", "{0167D462-6EF4-406F-A98D-1A5044C9B492}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DynamicPlugin", "..\test\DynamicPlugin\DynamicPlugin.csproj", "{26569FD0-546F-979E-DC5F-531F59354CAF}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "VgAutoDrill.Infrastructure.Plugin", "VgAutoDrill.Infrastructure.Plugin\VgAutoDrill.Infrastructure.Plugin.csproj", "{CF385E4B-B894-1B44-AB29-3620C16FBF44}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -127,6 +131,14 @@ Global
 		{0167D462-6EF4-406F-A98D-1A5044C9B492}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{0167D462-6EF4-406F-A98D-1A5044C9B492}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{0167D462-6EF4-406F-A98D-1A5044C9B492}.Release|Any CPU.Build.0 = Release|Any CPU
+		{26569FD0-546F-979E-DC5F-531F59354CAF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{26569FD0-546F-979E-DC5F-531F59354CAF}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{26569FD0-546F-979E-DC5F-531F59354CAF}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{26569FD0-546F-979E-DC5F-531F59354CAF}.Release|Any CPU.Build.0 = Release|Any CPU
+		{CF385E4B-B894-1B44-AB29-3620C16FBF44}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CF385E4B-B894-1B44-AB29-3620C16FBF44}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CF385E4B-B894-1B44-AB29-3620C16FBF44}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CF385E4B-B894-1B44-AB29-3620C16FBF44}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -149,6 +161,8 @@ Global
 		{DEFB7BC2-9713-42A2-B88D-55314A4E7FF5} = {F1EED557-C7C6-48E8-9569-85FAEC963618}
 		{6B18B7D1-16E9-4FEA-8943-4DBFD5894A16} = {F1EED557-C7C6-48E8-9569-85FAEC963618}
 		{0167D462-6EF4-406F-A98D-1A5044C9B492} = {F1EED557-C7C6-48E8-9569-85FAEC963618}
+		{26569FD0-546F-979E-DC5F-531F59354CAF} = {F1EED557-C7C6-48E8-9569-85FAEC963618}
+		{CF385E4B-B894-1B44-AB29-3620C16FBF44} = {F8C92B51-C88C-4238-A28C-CA6CB4813F1B}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {5067A50B-55AD-43DA-ABAB-56354A3BF7F4}

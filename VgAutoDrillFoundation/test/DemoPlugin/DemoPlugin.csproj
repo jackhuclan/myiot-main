@@ -1,12 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+	<!-- 导入插件独立配置（版本、部署目录） -->
+	<Import Project="DemoPlugin.props"/>
+
 	<PropertyGroup>
 		<TargetFramework>net8.0</TargetFramework>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<Description>演示插件：由配置文件注册并注入宿主</Description>
-		<!-- 插件输出目录：plugins/DemoPlugin（按目标框架再分子目录） -->
-		<OutputPath>plugins\DemoPlugin\</OutputPath>
+		<!-- 版本号与输出目录均由独立 props 提供 -->
+		<Version>$(DemoPluginVersion)</Version>
+		<OutputPath>$(DemoPluginDeployDir)\</OutputPath>
 	</PropertyGroup>
 
 	<ItemGroup>

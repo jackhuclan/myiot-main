@@ -1,0 +1,33 @@
+<Project>
+
+	<!--
+		DemoConsole.targets —— 宿主构建期部署配置
+		集中管理插件部署与宿主配置输出，使 DemoConsole.csproj 只保留项目身份与依赖。
+		由 DemoConsole.csproj 在项目体末尾导入。
+	-->
+
+	<!--
+		先导入插件独立属性：DemoPluginDeployDir 供下方 Link 及插件 targets 使用，
+		必须先于部署项求值。
+	-->
+	<Import Project="..\DemoPlugin\DemoPlugin.props"/>
+
+	<!-- 插件自描述部署清单：插件 JSON 的新增与改名由插件自己维护，宿主无需感知 -->
+	<Import Project="..\DemoPlugin\DemoPlugin.targets"/>
+
+	<ItemGroup>
+		<!--
+			仅驱动构建与部署：把插件程序集输出到 $(DemoPluginDeployDir)。
+			ReferenceOutputAssembly=false —— 宿主编译期不感知插件实现类型。
+		-->
+		<ProjectReference Include="..\DemoPlugin\DemoPlugin.csproj"
+		                  ReferenceOutputAssembly="false"
+		                  OutputItemType="Content"
+		                  CopyToOutputDirectory="Always"
+		                  Link="$(DemoPluginDeployDir)\DemoPlugin.dll"/>
+
+		<!-- 宿主自身配置随程序集一起输出 -->
+		<None Update="appsettings.json" CopyToOutputDirectory="Always"/>
+	</ItemGroup>
+
+</Project>

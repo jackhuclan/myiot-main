@@ -1,0 +1,15 @@
+<!-- DemoPlugin/DemoPlugin.targets -->
+<Project>
+	<ItemGroup>
+		<!--
+			注意：DemoPlugin.csproj 的 OutputPath 本身就是 $(DemoPluginDeployDir)，
+			其构建产物（DemoPlugin.deps.json / DemoPlugin.json）位于插件项目目录下。
+			若不排除该目录，第二次构建时 glob 会把这些产物当成源配置再次收集，
+			生成 plugins\DemoPlugin\plugins\DemoPlugin\net8.0\... 的嵌套副本。
+		-->
+		<None Include="$(MSBuildThisFileDirectory)**\*.json"
+			  Exclude="$(MSBuildThisFileDirectory)bin\**;$(MSBuildThisFileDirectory)obj\**;$(MSBuildThisFileDirectory)$(DemoPluginDeployDir)\**\*"
+			  Link="$(DemoPluginDeployDir)/%(RecursiveDir)%(Filename)%(Extension)"
+			  CopyToOutputDirectory="Always"/>
+	</ItemGroup>
+</Project>

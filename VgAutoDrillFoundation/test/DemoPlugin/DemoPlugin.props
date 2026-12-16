@@ -2,14 +2,14 @@
 
 	<!--
 		DemoPlugin 独立配置。
-		这里只定义自定义属性，不直接覆盖 Version / OutputPath 等通用属性，
+		这里只定义自定义属性，不直接覆盖 Version 等通用属性，
 		以免导入本文件其他项目（如 DemoConsole）受到意外影响。
 	-->
 	<PropertyGroup>
 		<!-- DemoPlugin 独立版本线：由本文件单独维护，不随 Directory.Build.props 的统一版本变化 -->
 		<DemoPluginVersion>1.0.0</DemoPluginVersion>
 
-		<!-- 插件部署目录（相对宿主输出根目录），供 OutputPath 与宿主 Link 共同引用 -->
+		<!-- 插件部署目录（相对宿主输出根目录），供宿主 Link 引用 -->
 		<DemoPluginDeployDir>plugins\DemoPlugin</DemoPluginDeployDir>
 	</PropertyGroup>
 

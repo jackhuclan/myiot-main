@@ -17,10 +17,10 @@
 	<ItemGroup>
 		<ProjectReference Include="..\..\src\VgAutoDrill.Infrastructure\VgAutoDrill.Infrastructure.csproj" />
 		<!-- 宿主仅依赖契约，编译期不感知插件实现 -->
-		<ProjectReference Include="..\DemoContract\DemoContract.csproj"/>
+		<ProjectReference Include="..\DemoContract\DemoContract.csproj" />
 	</ItemGroup>
 
 	<!-- 构建期部署配置（插件 DLL/JSON 部署、宿主配置输出）集中于此 -->
-	<Import Project="DemoConsole.targets"/>
+	<Import Project="DemoConsole.targets" />
 
 </Project>

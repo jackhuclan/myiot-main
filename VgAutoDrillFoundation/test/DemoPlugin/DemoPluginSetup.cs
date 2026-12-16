@@ -28,6 +28,23 @@ internal class DemoPluginSetup : IPluginSetupItem
         var configuration = configurationBuilder.Build();
         services.Configure<GreetingPluginOptions>(configuration.GetSection(nameof(GreetingPluginOptions)));
 
+        // 附加配置使用独立 builder：文件缺失时留空，格式错误时降级为空配置，
+        // 避免污染宿主共享配置或破坏由 DemoPlugin.json 驱动的原有行为。
+        IConfiguration extraConfiguration;
+        try
+        {
+            extraConfiguration = new ConfigurationBuilder()
+                .SetBasePath(pluginDirectory)
+                .AddJsonFile("conf/Extra.json", optional: true, reloadOnChange: false)
+                .Build();
+        }
+        catch (Exception)
+        {
+            // 可选配置加载失败属于可降级场景，直接沿用 options 的默认值
+            extraConfiguration = new ConfigurationBuilder().Build();
+        }
+        services.Configure<GreetingPluginExtraOptions>(extraConfiguration.GetSection(nameof(GreetingPluginExtraOptions)));
+
         HasInstalled = true;
         services.AddSingleton<IGreetingPlugin, GreetingPlugin>();
     }

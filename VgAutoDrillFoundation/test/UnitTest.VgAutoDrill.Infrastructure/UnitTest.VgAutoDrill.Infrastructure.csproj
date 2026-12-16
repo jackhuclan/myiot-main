@@ -32,6 +32,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\VgAutoDrill.Fundation.Utils\VgAutoDrill.Fundation.Utils.csproj" />
     <ProjectReference Include="..\..\src\VgAutoDrill.Infrastructure\VgAutoDrill.Infrastructure.csproj" />
+    <ProjectReference Include="..\DemoPlugin\DemoPlugin.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Update="conf\Plugin2.json">

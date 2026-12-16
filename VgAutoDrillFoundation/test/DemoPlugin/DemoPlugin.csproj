@@ -8,9 +8,8 @@
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<Description>演示插件：由配置文件注册并注入宿主</Description>
-		<!-- 版本号与输出目录均由独立 props 提供 -->
+		<!-- 版本号由独立 props 提供 -->
 		<Version>$(DemoPluginVersion)</Version>
-		<OutputPath>$(DemoPluginDeployDir)\</OutputPath>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -27,6 +26,9 @@
 
 	<ItemGroup>
 	  <None Update="DemoPlugin.json">
+	    <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+	  </None>
+	  <None Update="conf\Extra.json">
 	    <CopyToOutputDirectory>Always</CopyToOutputDirectory>
 	  </None>
 	</ItemGroup>

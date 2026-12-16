@@ -15,7 +15,6 @@ public class HostApplicationBuilderExtensionsTest
         builder.Configuration.AddJsonFile("PluginAppSettings.json");
         builder.AddPlugin();
         var app = builder.Build();
-        _ = app.RunAsync();
 
         var plugin = app.Services.GetService<IPluginTest>();
         var plugin2 = app.Services.GetService<IPluginTest2>();

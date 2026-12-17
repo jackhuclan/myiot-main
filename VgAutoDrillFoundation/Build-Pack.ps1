@@ -30,9 +30,9 @@ if (($args.Count -gt 0) -and ($args[0].ToLower() -eq "debug")) {
 write-host "build with "$conf
 #if(Test-Path $artifacts) { Remove-Item $artifacts -Force -Recurse }
 
-# rem build VgAutoDrillFoundation.sln...
-exec { & dotnet clean .\src\VgAutoDrillFoundation.sln -c $conf }
-exec { & dotnet build .\src\VgAutoDrillFoundation.sln -c $conf }
+# rem build VgAutoDrillFoundation.slnx...
+exec { & dotnet clean .\src\VgAutoDrillFoundation.slnx -c $conf }
+exec { & dotnet build .\src\VgAutoDrillFoundation.slnx -c $conf }
 
 exec { & dotnet pack .\src\tools\VgAutoDrill.OpenAPI\VgAutoDrill.OpenAPI.csproj -c $conf -o $artifacts --no-build}
 exec { & dotnet pack .\src\VgAutoDrill.Fundation\VgAutoDrill.Fundation.csproj -c $conf -o $artifacts --no-build}

@@ -1,0 +1,49 @@
+<Solution>
+  <Configurations>
+    <BuildType Name="Debug" />
+    <BuildType Name="Release" />
+    <Platform Name="Any CPU" />
+  </Configurations>
+  <Folder Name="/docs/">
+    <File Path="../.editorconfig" />
+    <File Path="../Build-Pack.ps1" />
+    <File Path="../Directory.Build.props" />
+    <File Path="../Directory.Packages.props" />
+    <File Path="../docs/README.md" />
+    <File Path="../docs/readme.zh-CN.md" />
+    <File Path="../global.json" />
+    <File Path="releaseNotes.md" />
+    <File Path="UpdateConfiglog.txt" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="VegaIot.External.AgvEntity/VegaIot.External.AgvEntity.csproj" />
+    <Project Path="VgAutoDrill.Fundation.CNC/VgAutoDrill.Fundation.CNC.csproj" />
+    <Project Path="VgAutoDrill.Fundation.Iot/VgAutoDrill.Fundation.Iot.csproj" />
+    <Project Path="VgAutoDrill.Fundation.Utils/VgAutoDrill.Fundation.Utils.csproj" />
+    <Project Path="VgAutoDrill.Fundation/VgAutoDrill.Fundation.csproj" />
+    <Project Path="VgAutoDrill.Infrastructure.Plugin/VgAutoDrill.Infrastructure.Plugin.csproj" />
+    <Project Path="VgAutoDrill.Infrastructure/VgAutoDrill.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/test/">
+    <Project Path="../test/DemoConsole/DemoConsole.csproj" />
+    <Project Path="../test/DemoContract/DemoContract.csproj" />
+    <Project Path="../test/DemoPlugin/DemoPlugin.csproj" />
+    <Project Path="../test/DynamicPlugin/DynamicPlugin.csproj" />
+    <Project Path="../test/PipeClientTest/PipeClientTest.csproj" />
+    <Project Path="../test/PipeServerTest/PipeServerTest.csproj" />
+    <Project Path="../test/UnitTest.VgAutoDrill.Fundation.Iot/UnitTest.VgAutoDrill.Fundation.Iot.csproj" />
+    <Project Path="../test/UnitTest.VgAutoDrill.Fundation.Utils/UnitTest.VgAutoDrill.Fundation.Utils.csproj">
+      <Build Solution="Release|*" Project="false" />
+    </Project>
+    <Project Path="../test/UnitTest.VgAutoDrill.Fundation/UnitTest.VgAutoDrill.Fundation.csproj">
+      <Build Solution="Release|*" Project="false" />
+    </Project>
+    <Project Path="../test/UnitTest.VgAutoDrill.Infrastructure/UnitTest.VgAutoDrill.Infrastructure.csproj">
+      <Build Solution="Release|*" Project="false" />
+    </Project>
+    <Project Path="../test/UnitTest.VgAutoDrill.OpenAPI/UnitTest.VgAutoDrill.OpenAPI.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/VgAutoDrill.OpenAPI/VgAutoDrill.OpenAPI.csproj" />
+  </Folder>
+</Solution>

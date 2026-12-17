@@ -140,7 +140,10 @@ internal sealed class PluginPackageManager : IPluginPackageManager
 
             try
             {
-                loaded.Add(await LoadPackageAsync(entry, cancellationToken).ConfigureAwait(false));
+                // 先尝试直接加载插件缓存中已解压的包；不可用或加载失败时回退到原有安装/解压加载流程
+                var handle = await TryLoadCachedPackageAsync(entry, cancellationToken).ConfigureAwait(false)
+                             ?? await LoadPackageAsync(entry, cancellationToken).ConfigureAwait(false);
+                loaded.Add(handle);
             }
             catch (OperationCanceledException)
             {
@@ -211,20 +214,70 @@ internal sealed class PluginPackageManager : IPluginPackageManager
         return handle?.GetService<T>();
     }
 
+    /// <summary>
+    /// 尝试直接从插件包缓存中已解压的包加载插件（跳过依赖解析与解压安装）。
+    /// 仅当条目已启用、缓存中存在目标框架兼容的已解压根包且入口程序集加载成功时返回句柄；
+    /// 禁用、缓存不存在、缓存布局不完整或加载失败均返回 null，由调用方回退到 <see cref="LoadPackageAsync"/>。
+    /// 失败路径不会注册句柄，已创建的加载上下文与插件容器会被释放。
+    /// </summary>
+    internal async Task<PluginHandle?> TryLoadCachedPackageAsync(
+        PluginPackageEntry entry,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (!entry.Enabled) return null;
+        if (string.IsNullOrWhiteSpace(entry.SetupItemName) || string.IsNullOrWhiteSpace(entry.PackageId))
+            return null;
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ThrowIfDisposed();
+            EnsureNotLoaded(entry);
+
+            NuGetPluginCacheLayout? layout;
+            try
+            {
+                var packageCache = NuGetPluginInstaller.ResolvePackageCache(entry);
+                var targetFramework = NuGetPluginInstaller.ResolveTargetFramework(entry.TargetFramework);
+                if (!_installer.TryResolveCachedLayout(entry, packageCache, targetFramework, out layout)
+                    || layout is null)
+                {
+                    return null;
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger?.LogWarning(ex, "解析插件 {PluginName} 的包缓存布局失败，回退到解压安装路径。", entry.SetupItemName);
+                return null;
+            }
+
+            RaiseEvent(Loading, entry, nameof(Loading));
+            try
+            {
+                return LoadPluginAssembly(
+                    entry,
+                    layout.EntryAssemblyPath,
+                    layout.ProbeDirectories,
+                    layout.PackageDescription,
+                    installResult: null);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "从包缓存加载插件 {PluginName} 失败，回退到解压安装路径。", entry.SetupItemName);
+                return null;
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     private async Task<PluginHandle> LoadPackageCoreAsync(PluginPackageEntry entry, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(entry.SetupItemName))
-            throw new ArgumentException("SetupItemName 不能为空。", nameof(entry));
-        if (string.IsNullOrWhiteSpace(entry.PackageId))
-            throw new ArgumentException("PackageId 不能为空。", nameof(entry));
-        if (!entry.Enabled)
-            throw new InvalidOperationException($"插件 {entry.SetupItemName} 未启用（Enabled=false），不能加载。");
-
-        lock (_sync)
-        {
-            if (_contexts.ContainsKey(entry.PackageId))
-                throw new InvalidOperationException($"插件包 {entry.PackageId} 已加载，请先卸载或使用 ReloadPackageAsync。");
-        }
+        ValidateEntry(entry);
+        EnsureNotLoaded(entry);
 
         RaiseEvent(Loading, entry, nameof(Loading));
 
@@ -234,8 +287,47 @@ internal sealed class PluginPackageManager : IPluginPackageManager
             .InstallAsync(entry, packageCache, targetFramework, cancellationToken)
             .ConfigureAwait(false);
 
-        var pluginPath = installResult.EntryAssemblyPath;
-        var loadContext = new DynamicPluginLoadContext(pluginPath, installResult.ProbeDirectories);
+        return LoadPluginAssembly(
+            entry,
+            installResult.EntryAssemblyPath,
+            installResult.ProbeDirectories,
+            entry.PackageDescription,
+            installResult);
+    }
+
+    private static void ValidateEntry(PluginPackageEntry entry)
+    {
+        if (string.IsNullOrWhiteSpace(entry.SetupItemName))
+            throw new ArgumentException("SetupItemName 不能为空。", nameof(entry));
+        if (string.IsNullOrWhiteSpace(entry.PackageId))
+            throw new ArgumentException("PackageId 不能为空。", nameof(entry));
+        if (!entry.Enabled)
+            throw new InvalidOperationException($"插件 {entry.SetupItemName} 未启用（Enabled=false），不能加载。");
+        // 空值表示自动选择版本；非空白时在进入安装/缓存流程前统一校验 NuGet 版本格式
+        NuGetPluginInstaller.ValidatePackageVersion(entry);
+    }
+
+    private void EnsureNotLoaded(PluginPackageEntry entry)
+    {
+        lock (_sync)
+        {
+            if (_contexts.ContainsKey(entry.PackageId))
+                throw new InvalidOperationException($"插件包 {entry.PackageId} 已加载，请先卸载或使用 ReloadPackageAsync。");
+        }
+    }
+
+    /// <summary>
+    /// 共享的插件程序集加载与注册流程：创建可回收加载上下文、定位安装类、构建独立容器并触发 OnLoaded，
+    /// 全部成功后才注册句柄并触发 Loaded；任一环节失败都会回滚容器、卸载加载上下文且不注册句柄。
+    /// </summary>
+    private PluginHandle LoadPluginAssembly(
+        PluginPackageEntry entry,
+        string pluginPath,
+        IReadOnlyList<string> probeDirectories,
+        string packageDescription,
+        NuGetPluginInstallResult? installResult)
+    {
+        var loadContext = new DynamicPluginLoadContext(pluginPath, probeDirectories);
         try
         {
             var assembly = loadContext.LoadFromAssemblyPath(pluginPath);
@@ -257,7 +349,7 @@ internal sealed class PluginPackageManager : IPluginPackageManager
                 SetupItemName = entry.SetupItemName,
                 DisplayName = entry.PackageId,
                 Version = entry.PackageVersion,
-                Description = entry.PackageDescription,
+                Description = packageDescription,
                 PluginPath = pluginPath
             };
             var descriptor = new PluginSetupDescriptor(pluginPath, assembly, setupType, descriptorOptions);
@@ -303,6 +395,7 @@ internal sealed class PluginPackageManager : IPluginPackageManager
 
             var context = new DynamicPluginContext(pluginPath, setup, provider, loadContext);
             entry.PackagePath = pluginPath;
+            entry.PackageDescription = packageDescription;
             var handle = new PluginHandle(entry)
             {
                 IsLoaded = true,
@@ -315,12 +408,24 @@ internal sealed class PluginPackageManager : IPluginPackageManager
                 _handles[entry.PackageId] = handle;
             }
 
-            _logger?.LogInformation(
-                "已加载 NuGet 包插件 {PluginName}（{PackageId} {PackageVersion}，共安装 {PackageCount} 个包）。",
-                entry.SetupItemName,
-                installResult.RootPackage.Id,
-                installResult.RootPackage.Version.ToNormalizedString(),
-                installResult.Packages.Count);
+            if (installResult is not null)
+            {
+                _logger?.LogInformation(
+                    "已加载 NuGet 包插件 {PluginName}（{PackageId} {PackageVersion}，共安装 {PackageCount} 个包）。",
+                    entry.SetupItemName,
+                    installResult.RootPackage.Id,
+                    installResult.RootPackage.Version.ToNormalizedString(),
+                    installResult.Packages.Count);
+            }
+            else
+            {
+                _logger?.LogInformation(
+                    "已从插件包缓存加载 NuGet 包插件 {PluginName}（{PackageId} {PackageVersion}）。",
+                    entry.SetupItemName,
+                    entry.PackageId,
+                    entry.PackageVersion);
+            }
+
             RaiseEvent(Loaded, entry, nameof(Loaded));
             return handle;
         }

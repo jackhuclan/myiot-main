@@ -238,6 +238,163 @@ public class PluginPackageManagerTest
         await manager.DisposeAsync();
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task LoadPackageAsync_BlankPackageVersion_UsesAutomaticVersionSelection(string? packageVersion)
+    {
+        using var env = new PackageTestEnvironment();
+        env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage();
+        var manager = new PluginPackageManager(new ConfigurationBuilder().Build());
+        var entry = env.CreateEntry();
+        entry.PackageVersion = packageVersion!;
+
+        var handle = await manager.LoadPackageAsync(entry);
+
+        Assert.True(handle.IsLoaded);
+        Assert.Equal(PackageId, handle.Package.PackageId);
+        Assert.EndsWith(
+            "dynamicplugin/1.0.0/lib/net6.0/DynamicPlugin.dll",
+            handle.Package.PackagePath.Replace('\\', '/'));
+        Assert.Equal("DynamicProbe:auto", handle.GetService<IGreetingPlugin>()?.Greet("auto"));
+
+        await manager.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task LoadPackageAsync_TrimmedPrereleasePackageVersion_IsAccepted()
+    {
+        using var env = new PackageTestEnvironment();
+        env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage(version: "1.0.0-beta.1");
+        var manager = new PluginPackageManager(new ConfigurationBuilder().Build());
+        var entry = env.CreateEntry(packageVersion: "  1.0.0-beta.1  ");
+
+        var handle = await manager.LoadPackageAsync(entry);
+
+        Assert.True(handle.IsLoaded);
+        Assert.EndsWith(
+            "dynamicplugin/1.0.0-beta.1/lib/net6.0/DynamicPlugin.dll",
+            handle.Package.PackagePath.Replace('\\', '/'));
+        Assert.Equal("DynamicProbe:prerelease", handle.GetService<IGreetingPlugin>()?.Greet("prerelease"));
+
+        await manager.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData("not-a-version")]
+    [InlineData("1.0.0 beta")]
+    [InlineData("1..0")]
+    [InlineData("1.0.0-")]
+    [InlineData("-1.0.0")]
+    public async Task LoadPackageAsync_MalformedPackageVersion_RejectsBeforeInstallOrCacheAccess(string packageVersion)
+    {
+        using var env = new PackageTestEnvironment();
+        env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage();
+        var manager = new PluginPackageManager(new ConfigurationBuilder().Build());
+        var loadingRaised = false;
+        manager.Loading += _ => loadingRaised = true;
+        var entry = env.CreateEntry(packageVersion: packageVersion);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => manager.LoadPackageAsync(entry));
+
+        Assert.Contains("PackageVersion", exception.Message);
+        Assert.Contains(packageVersion, exception.Message);
+        Assert.False(loadingRaised);
+        Assert.Empty(manager.Plugins);
+        Assert.Null(manager.Find(PackageId));
+        Assert.False(Directory.Exists(env.PackageCache));
+
+        await manager.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task LoadConfiguredPackagesAsync_InvalidPackageVersion_IsIsolatedAndOtherPluginsLoad()
+    {
+        using var env = new PackageTestEnvironment();
+        env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage();
+
+        var badEntry = env.CreateEntry(packageVersion: "not a version");
+        var validEntry = env.CreateEntry();
+        var manager = new PluginPackageManager(BuildPackageConfiguration(badEntry, validEntry));
+
+        var loaded = await manager.LoadConfiguredPackagesAsync();
+
+        var handle = Assert.Single(loaded);
+        Assert.Equal(PackageId, handle.Package.PackageId);
+        Assert.True(handle.IsLoaded);
+        Assert.Same(handle, manager.Find(PackageId));
+
+        await manager.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task TryLoadCachedPackageAsync_InvalidPackageVersion_DoesNotUseCache()
+    {
+        using var env = new PackageTestEnvironment();
+        env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage();
+        await PopulateCacheAsync(env, env.CreateEntry());
+        var manager = new PluginPackageManager(new ConfigurationBuilder().Build());
+        var entry = env.CreateEntry(packageVersion: "not-a-version");
+
+        Assert.Null(await manager.TryLoadCachedPackageAsync(entry));
+        Assert.Empty(manager.Plugins);
+        Assert.Null(manager.Find(PackageId));
+
+        await manager.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task TryLoadCachedPackageAsync_BlankPackageVersion_SelectsCachedHighestVersion()
+    {
+        using var env = new PackageTestEnvironment();
+        env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage();
+        await PopulateCacheAsync(env, env.CreateEntry());
+        var manager = new PluginPackageManager(new ConfigurationBuilder().Build());
+        var entry = env.CreateEntry(packageVersion: "   ");
+
+        var handle = await manager.TryLoadCachedPackageAsync(entry);
+
+        Assert.NotNull(handle);
+        Assert.True(handle!.IsLoaded);
+        Assert.EndsWith(
+            "dynamicplugin/1.0.0/lib/net6.0/DynamicPlugin.dll",
+            handle.Package.PackagePath.Replace('\\', '/'));
+        Assert.Equal("DynamicProbe:cached-auto", handle.GetService<IGreetingPlugin>()?.Greet("cached-auto"));
+
+        await manager.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task InstallAsync_InvalidPackageVersion_ThrowsBeforeResolvingPackageSource()
+    {
+        using var env = new PackageTestEnvironment();
+        var entry = env.CreateEntry(packageVersion: "not-a-version");
+        entry.PackageSource = "missing-source-directory";
+        var installer = new NuGetPluginInstaller(new NuGetLoggerAdapter(null));
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => installer.InstallAsync(
+            entry,
+            env.PackageCache,
+            NuGetFramework.ParseFolder(PackageTfm),
+            CancellationToken.None));
+
+        Assert.Contains("PackageVersion", exception.Message);
+        Assert.False(Directory.Exists(env.PackageCache));
+    }
+
     [Fact]
     public async Task LoadPackageAsync_LegacyPluginWithoutDynamicInterface_WorksInIsolatedContainer()
     {
@@ -924,6 +1081,293 @@ public class PluginPackageManagerTest
         var missing = Path.Combine(Path.GetTempPath(), "InteVega.CBB.Plugin.Tests", Guid.NewGuid().ToString("N"));
         Assert.Throws<DirectoryNotFoundException>(() => manager.Discover(missing));
         await manager.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task TryLoadCachedPackageAsync_CacheHit_LoadsFromCacheWithoutPackageSource()
+    {
+        using var env = new PackageTestEnvironment();
+        var probeFile = env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage();
+        var cachedEntry = env.CreateEntry();
+        await PopulateCacheAsync(env, cachedEntry);
+
+        // 删除包源，确保缓存命中路径不触发依赖解析、解压或安装
+        Directory.Delete(env.SourceDirectory, recursive: true);
+
+        var manager = new PluginPackageManager(new ConfigurationBuilder().Build());
+        var handle = await manager.TryLoadCachedPackageAsync(env.CreateEntry());
+
+        Assert.NotNull(handle);
+        Assert.True(handle!.IsLoaded);
+        Assert.Same(handle, manager.Find(PackageId));
+        Assert.Contains(handle, manager.Plugins);
+        Assert.Equal("DynamicPlugin test package", handle.Package.PackageDescription);
+        Assert.EndsWith(
+            "dynamicplugin/1.0.0/lib/net6.0/DynamicPlugin.dll",
+            handle.Package.PackagePath.Replace('\\', '/'));
+        Assert.Equal("DynamicProbe:cached", handle.GetService<IGreetingPlugin>()?.Greet("cached"));
+        Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(probeFile));
+
+        await manager.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task LoadConfiguredPackagesAsync_CacheHit_SkipsExtractionAndLoadsConfiguredPlugin()
+    {
+        using var env = new PackageTestEnvironment();
+        var probeFile = env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage();
+        var cachedEntry = env.CreateEntry();
+        await PopulateCacheAsync(env, cachedEntry);
+
+        Directory.Delete(env.SourceDirectory, recursive: true);
+
+        var manager = new PluginPackageManager(BuildPackageConfiguration(cachedEntry));
+        var loaded = await manager.LoadConfiguredPackagesAsync();
+
+        var handle = Assert.Single(loaded);
+        Assert.True(handle.IsLoaded);
+        Assert.Same(handle, manager.Find(PackageId));
+        Assert.EndsWith(
+            "dynamicplugin/1.0.0/lib/net6.0/DynamicPlugin.dll",
+            handle.Package.PackagePath.Replace('\\', '/'));
+        Assert.Equal("DynamicProbe:configured", handle.GetService<IGreetingPlugin>()?.Greet("configured"));
+        Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(probeFile));
+
+        await manager.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task TryLoadCachedPackageAsync_DisabledPackage_ReturnsNullAndDoesNotLoad()
+    {
+        using var env = new PackageTestEnvironment();
+        env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage();
+        await PopulateCacheAsync(env, env.CreateEntry());
+
+        var disabledEntry = env.CreateEntry();
+        disabledEntry.Enabled = false;
+        var manager = new PluginPackageManager(BuildPackageConfiguration(disabledEntry));
+
+        Assert.Null(await manager.TryLoadCachedPackageAsync(disabledEntry));
+        Assert.Empty(await manager.LoadConfiguredPackagesAsync());
+        Assert.Empty(manager.Plugins);
+        Assert.Null(manager.Find(PackageId));
+
+        await manager.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task TryLoadCachedPackageAsync_CacheMissing_ReturnsNullWithoutInstalling()
+    {
+        using var env = new PackageTestEnvironment();
+        env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage();
+        var manager = new PluginPackageManager(new ConfigurationBuilder().Build());
+
+        var handle = await manager.TryLoadCachedPackageAsync(env.CreateEntry());
+
+        Assert.Null(handle);
+        Assert.Empty(manager.Plugins);
+        Assert.Null(manager.Find(PackageId));
+        Assert.False(Directory.Exists(env.PackageCache));
+
+        await manager.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task LoadConfiguredPackagesAsync_CacheMissing_FallsBackToInstallAndLoad()
+    {
+        using var env = new PackageTestEnvironment();
+        var probeFile = env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage();
+        Assert.False(Directory.Exists(env.PackageCache));
+
+        var manager = new PluginPackageManager(BuildPackageConfiguration(env.CreateEntry()));
+        var loaded = await manager.LoadConfiguredPackagesAsync();
+
+        var handle = Assert.Single(loaded);
+        Assert.True(handle.IsLoaded);
+        Assert.Same(handle, manager.Find(PackageId));
+        Assert.Equal("DynamicProbe:fallback", handle.GetService<IGreetingPlugin>()?.Greet("fallback"));
+        Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(probeFile));
+        // 回退路径完成解压安装：缓存目录落盘且记录安装元数据
+        var resolver = new VersionFolderPathResolver(env.PackageCache);
+        Assert.True(File.Exists(resolver.GetNupkgMetadataPath(PackageId, NuGetVersion.Parse("1.0.0"))));
+        Assert.True(File.Exists(Path.Combine(
+            env.PackageCache, "dynamicplugin", "1.0.0", "lib", PackageTfm, "DynamicPlugin.dll")));
+
+        await manager.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task LoadConfiguredPackagesAsync_IncompleteCache_FallsBackToExtractionAndLoad()
+    {
+        using var env = new PackageTestEnvironment();
+        var probeFile = env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage();
+        // 缓存目录存在但缺少解压后的入口程序集
+        Directory.CreateDirectory(Path.Combine(
+            env.PackageCache, "dynamicplugin", "1.0.0", "lib", PackageTfm));
+
+        var manager = new PluginPackageManager(BuildPackageConfiguration(env.CreateEntry()));
+        Assert.Null(await manager.TryLoadCachedPackageAsync(env.CreateEntry()));
+        Assert.Empty(manager.Plugins);
+
+        var loaded = await manager.LoadConfiguredPackagesAsync();
+
+        var handle = Assert.Single(loaded);
+        Assert.True(handle.IsLoaded);
+        Assert.Equal("DynamicProbe:repaired", handle.GetService<IGreetingPlugin>()?.Greet("repaired"));
+        Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(probeFile));
+        Assert.True(File.Exists(Path.Combine(
+            env.PackageCache, "dynamicplugin", "1.0.0", "lib", PackageTfm, "DynamicPlugin.dll")));
+
+        await manager.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task LoadConfiguredPackagesAsync_CorruptCachedDll_FallsBackToExtractionAndLoad()
+    {
+        using var env = new PackageTestEnvironment();
+        var probeFile = env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage();
+
+        // 缓存中存在损坏的入口程序集：缓存加载失败且不得注册句柄
+        var corruptDll = Path.Combine(
+            env.PackageCache, "dynamicplugin", "1.0.0", "lib", PackageTfm, "DynamicPlugin.dll");
+        Directory.CreateDirectory(Path.GetDirectoryName(corruptDll)!);
+        File.WriteAllText(corruptDll, "not a valid managed assembly");
+
+        var manager = new PluginPackageManager(BuildPackageConfiguration(env.CreateEntry()));
+        Assert.Null(await manager.TryLoadCachedPackageAsync(env.CreateEntry()));
+        Assert.Empty(manager.Plugins);
+        Assert.Null(manager.Find(PackageId));
+
+        var loaded = await manager.LoadConfiguredPackagesAsync();
+
+        var handle = Assert.Single(loaded);
+        Assert.True(handle.IsLoaded);
+        Assert.Equal("DynamicProbe:recovered", handle.GetService<IGreetingPlugin>()?.Greet("recovered"));
+        Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(probeFile));
+
+        await manager.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task TryLoadCachedPackageAsync_AssemblyWithoutSetupType_ReturnsNullWithoutRegistering()
+    {
+        using var env = new PackageTestEnvironment();
+        env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage();
+
+        // 缓存 DLL 是合法托管程序集但不包含插件安装类：加载失败后返回 null 且不留半初始化状态
+        var cachedDll = Path.Combine(
+            env.PackageCache, "dynamicplugin", "1.0.0", "lib", PackageTfm, "DynamicPlugin.dll");
+        Directory.CreateDirectory(Path.GetDirectoryName(cachedDll)!);
+        File.Copy(env.ContractAssemblyPath, cachedDll);
+
+        var manager = new PluginPackageManager(new ConfigurationBuilder().Build());
+        var entry = env.CreateEntry();
+
+        Assert.Null(await manager.TryLoadCachedPackageAsync(entry));
+        Assert.Empty(manager.Plugins);
+        Assert.Null(manager.Find(PackageId));
+        Assert.Equal(string.Empty, entry.PackagePath);
+        Assert.Equal(string.Empty, entry.PackageDescription);
+
+        await manager.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task LoadConfiguredPackagesAsync_MixedCachedUncachedAndDisabled_LoadsIndependently()
+    {
+        using var env = new PackageTestEnvironment();
+        env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage();
+        const string otherPackageId = "Other.Plugin";
+        env.CreatePackage(otherPackageId, "1.0.0", new[]
+        {
+            (env.PluginAssemblyPath, $"lib/{PackageTfm}/DynamicPlugin.dll"),
+            (env.ProbeConfigFile, $"lib/{PackageTfm}/DynamicProbePlugin.json")
+        });
+
+        // 预热 DynamicPlugin 缓存后移除其源包：该条目命中缓存；其它条目仍需回退安装
+        await PopulateCacheAsync(env, env.CreateEntry());
+        File.Delete(Path.Combine(env.SourceDirectory, $"{PackageId}.1.0.0.nupkg"));
+
+        var cachedEntry = env.CreateEntry();
+        var uncachedEntry = env.CreateEntry(ProbePluginName, otherPackageId, "1.0.0");
+        var disabledEntry = env.CreateEntry("DisabledSetup", "Disabled.Plugin", "1.0.0");
+        disabledEntry.Enabled = false;
+
+        var manager = new PluginPackageManager(
+            BuildPackageConfiguration(cachedEntry, uncachedEntry, disabledEntry));
+        var loaded = await manager.LoadConfiguredPackagesAsync();
+
+        Assert.Equal(2, loaded.Count);
+        Assert.Equal(2, manager.Plugins.Count);
+
+        var cachedHandle = loaded.Single(h => h.Package.PackageId == PackageId);
+        var uncachedHandle = loaded.Single(h => h.Package.PackageId == otherPackageId);
+        Assert.True(cachedHandle.IsLoaded);
+        Assert.True(uncachedHandle.IsLoaded);
+        Assert.Same(cachedHandle, manager.Find(PackageId));
+        Assert.Same(uncachedHandle, manager.Find(otherPackageId));
+        Assert.Null(manager.Find("Disabled.Plugin"));
+        Assert.Equal("DynamicProbe:mixed-cached", cachedHandle.GetService<IGreetingPlugin>()?.Greet("mixed-cached"));
+        Assert.Equal("DynamicProbe:mixed-installed", uncachedHandle.GetService<IGreetingPlugin>()?.Greet("mixed-installed"));
+        Assert.EndsWith(
+            "dynamicplugin/1.0.0/lib/net6.0/DynamicPlugin.dll",
+            cachedHandle.Package.PackagePath.Replace('\\', '/'));
+        Assert.EndsWith(
+            "other.plugin/1.0.0/lib/net6.0/DynamicPlugin.dll",
+            uncachedHandle.Package.PackagePath.Replace('\\', '/'));
+        Assert.True(File.Exists(Path.Combine(
+            env.PackageCache, "other.plugin", "1.0.0", "lib", PackageTfm, "DynamicPlugin.dll")));
+
+        await manager.DisposeAsync();
+    }
+
+    private static IConfiguration BuildPackageConfiguration(params PluginPackageEntry[] entries)
+    {
+        var values = new Dictionary<string, string?>();
+        for (var i = 0; i < entries.Length; i++)
+        {
+            var entry = entries[i];
+            var prefix = $"PluginPackageOptions:{i}";
+            values[$"{prefix}:SetupItemName"] = entry.SetupItemName;
+            values[$"{prefix}:PackageId"] = entry.PackageId;
+            values[$"{prefix}:PackageVersion"] = entry.PackageVersion;
+            values[$"{prefix}:PackageSource"] = entry.PackageSource;
+            values[$"{prefix}:PackageCache"] = entry.PackageCache;
+            values[$"{prefix}:TargetFramework"] = entry.TargetFramework;
+            values[$"{prefix}:Enabled"] = entry.Enabled ? "true" : "false";
+            if (!string.IsNullOrEmpty(entry.EntryAssembly))
+                values[$"{prefix}:EntryAssembly"] = entry.EntryAssembly;
+        }
+
+        return new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+    }
+
+    private static async Task PopulateCacheAsync(PackageTestEnvironment env, PluginPackageEntry entry)
+    {
+        var installer = new NuGetPluginInstaller(new NuGetLoggerAdapter(null));
+        await installer.InstallAsync(
+            entry,
+            NuGetPluginInstaller.ResolvePackageCache(entry),
+            NuGetPluginInstaller.ResolveTargetFramework(entry.TargetFramework),
+            CancellationToken.None);
     }
 
     private static string[] ReadProbeStages(string probeFile)

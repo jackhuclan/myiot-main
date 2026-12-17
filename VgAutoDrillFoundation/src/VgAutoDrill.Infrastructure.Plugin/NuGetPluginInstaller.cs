@@ -42,6 +42,28 @@ internal sealed class NuGetPluginInstallResult
 }
 
 /// <summary>
+/// 已解压插件包在插件缓存中的布局：入口程序集路径、程序集探测目录与包描述。
+/// </summary>
+internal sealed class NuGetPluginCacheLayout
+{
+    public NuGetPluginCacheLayout(
+        string entryAssemblyPath,
+        IReadOnlyList<string> probeDirectories,
+        string packageDescription)
+    {
+        EntryAssemblyPath = entryAssemblyPath;
+        ProbeDirectories = probeDirectories;
+        PackageDescription = packageDescription;
+    }
+
+    public string EntryAssemblyPath { get; }
+
+    public IReadOnlyList<string> ProbeDirectories { get; }
+
+    public string PackageDescription { get; }
+}
+
+/// <summary>
 /// 方案 A 的 NuGet 侧实现：
 /// 1) 以本地 .nupkg 文件夹为源读取 nuspec/依赖组（不解压）；
 /// 2) 用 NuGet.Resolver 解析出目标框架下的依赖闭包（根包版本精确锁定）；
@@ -116,9 +138,216 @@ internal sealed class NuGetPluginInstaller
         return new NuGetPluginInstallResult(rootIdentity, orderedPackages, layout.EntryAssemblyPath, layout.ProbeDirectories);
     }
 
+    /// <summary>
+    /// 尝试从 plugins-cache 已解压的包布局解析缓存加载所需的入口程序集、探测目录与描述。
+    /// 仅当根包在缓存中存在、包含目标框架兼容的 lib 程序集且能确定入口程序集时返回 true；
+    /// 任一条件不满足返回 false，由调用方回退到完整安装流程。本方法不修改包缓存。
+    /// </summary>
+    internal bool TryResolveCachedLayout(
+        PluginPackageEntry entry,
+        string packageCache,
+        NuGetFramework targetFramework,
+        out NuGetPluginCacheLayout? layout)
+    {
+        layout = null;
+        if (string.IsNullOrWhiteSpace(entry.PackageId)) return false;
+
+        var rootVersion = ResolveCachedRootVersion(entry, packageCache);
+        if (rootVersion is null) return false;
+
+        var versionFolderResolver = new VersionFolderPathResolver(packageCache);
+        var rootIdentity = new PackageIdentity(entry.PackageId, rootVersion);
+        var rootInstallPath = versionFolderResolver.GetInstallPath(rootIdentity.Id, rootIdentity.Version);
+        if (!Directory.Exists(rootInstallPath)) return false;
+
+        var frameworkReducer = new FrameworkReducer();
+        if (!TryGetCachedLibDlls(rootInstallPath, targetFramework, frameworkReducer, out var rootDlls))
+            return false;
+
+        string entryAssemblyPath;
+        try
+        {
+            entryAssemblyPath = SelectEntryAssembly(entry.EntryAssembly, rootDlls, rootIdentity.Id);
+        }
+        catch (InvalidOperationException)
+        {
+            // 缓存布局无法唯一定位入口程序集时不视作可用缓存，交由完整安装流程重新校验
+            return false;
+        }
+
+        var probeDirectories = new List<string>();
+        AddProbeDirectoriesFromDlls(rootDlls, probeDirectories);
+        AddCachedDependencyProbeDirectories(
+            rootInstallPath,
+            rootIdentity.Id,
+            packageCache,
+            targetFramework,
+            frameworkReducer,
+            probeDirectories);
+
+        // 入口程序集目录始终优先探测，其后是依赖包的 lib 目录
+        var entryDirectory = Path.GetDirectoryName(entryAssemblyPath)!;
+        probeDirectories.RemoveAll(d => string.Equals(d, entryDirectory, StringComparison.OrdinalIgnoreCase));
+        probeDirectories.Insert(0, entryDirectory);
+
+        var description = ReadPackageDescription(
+            versionFolderResolver.GetPackageFilePath(rootIdentity.Id, rootIdentity.Version));
+        layout = new NuGetPluginCacheLayout(entryAssemblyPath, probeDirectories, description);
+        return true;
+    }
+
+    private static NuGetVersion? ResolveCachedRootVersion(PluginPackageEntry entry, string packageCache)
+    {
+        if (!string.IsNullOrWhiteSpace(entry.PackageVersion))
+            return NuGetVersion.TryParse(entry.PackageVersion.Trim(), out var requested) ? requested : null;
+
+        var packageDirectory = Path.Combine(packageCache, entry.PackageId.ToLowerInvariant());
+        if (!Directory.Exists(packageDirectory)) return null;
+
+        var versions = new List<NuGetVersion>();
+        foreach (var versionDirectory in Directory.EnumerateDirectories(packageDirectory))
+        {
+            if (NuGetVersion.TryParse(Path.GetFileName(versionDirectory), out var version))
+                versions.Add(version);
+        }
+
+        if (versions.Count == 0) return null;
+
+        // 与安装流程一致：优先最高稳定版，无稳定版时取最高预发布版
+        return versions
+                   .Where(v => !v.IsPrerelease)
+                   .OrderByDescending(v => v, VersionComparer.VersionRelease)
+                   .FirstOrDefault()
+               ?? versions
+                   .OrderByDescending(v => v, VersionComparer.VersionRelease)
+                   .First();
+    }
+
+    private static bool TryGetCachedLibDlls(
+        string installPath,
+        NuGetFramework targetFramework,
+        FrameworkReducer frameworkReducer,
+        out List<string> dlls)
+    {
+        dlls = new List<string>();
+        try
+        {
+            using var folderReader = new PackageFolderReader(installPath);
+            var libGroups = folderReader.GetLibItems().ToList();
+            if (libGroups.Count == 0) return false;
+
+            var nearestFramework = frameworkReducer.GetNearest(targetFramework, libGroups.Select(g => g.TargetFramework));
+            if (nearestFramework is null) return false;
+
+            var libGroup = libGroups.First(g => g.TargetFramework.Equals(nearestFramework));
+            dlls = libGroup.Items
+                .Where(IsManagedAssemblyFile)
+                .Select(item => Path.GetFullPath(Path.Combine(installPath, item.Replace('/', Path.DirectorySeparatorChar))))
+                .Where(File.Exists)
+                .ToList();
+            return dlls.Count > 0;
+        }
+        catch
+        {
+            // 缓存目录损坏或包元数据不可读时视为缓存不可用
+            return false;
+        }
+    }
+
+    private static void AddProbeDirectoriesFromDlls(IEnumerable<string> dlls, List<string> probeDirectories)
+    {
+        foreach (var directory in dlls.Select(d => Path.GetDirectoryName(d)!).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (!probeDirectories.Contains(directory, StringComparer.OrdinalIgnoreCase))
+                probeDirectories.Add(directory);
+        }
+    }
+
+    private static void AddCachedDependencyProbeDirectories(
+        string rootInstallPath,
+        string rootPackageId,
+        string packageCache,
+        NuGetFramework targetFramework,
+        FrameworkReducer frameworkReducer,
+        List<string> probeDirectories)
+    {
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { rootPackageId };
+        var pending = new Queue<string>();
+        pending.Enqueue(rootInstallPath);
+
+        var versionFolderResolver = new VersionFolderPathResolver(packageCache);
+        while (pending.Count > 0)
+        {
+            var installPath = pending.Dequeue();
+            foreach (var dependency in ReadCachedDependencies(installPath, targetFramework, frameworkReducer))
+            {
+                if (!visited.Add(dependency.Id)) continue;
+
+                var dependencyVersion = ResolveCachedDependencyVersion(packageCache, dependency.Id, dependency.VersionRange);
+                if (dependencyVersion is null) continue;
+
+                var dependencyInstallPath = versionFolderResolver.GetInstallPath(dependency.Id, dependencyVersion);
+                if (!Directory.Exists(dependencyInstallPath)) continue;
+
+                if (TryGetCachedLibDlls(dependencyInstallPath, targetFramework, frameworkReducer, out var dlls))
+                    AddProbeDirectoriesFromDlls(dlls, probeDirectories);
+
+                pending.Enqueue(dependencyInstallPath);
+            }
+        }
+    }
+
+    private static IReadOnlyList<PackageDependency> ReadCachedDependencies(
+        string installPath,
+        NuGetFramework targetFramework,
+        FrameworkReducer frameworkReducer)
+    {
+        try
+        {
+            using var folderReader = new PackageFolderReader(installPath);
+            using var nuspecStream = folderReader.GetNuspec();
+            var nuspecReader = new NuspecReader(nuspecStream);
+            var groups = nuspecReader.GetDependencyGroups().ToList();
+            if (groups.Count == 0) return Array.Empty<PackageDependency>();
+
+            var nearestFramework = frameworkReducer.GetNearest(targetFramework, groups.Select(g => g.TargetFramework));
+            if (nearestFramework is null) return Array.Empty<PackageDependency>();
+
+            var group = groups.FirstOrDefault(g => g.TargetFramework.Equals(nearestFramework));
+            return group?.Packages.ToList() ?? (IReadOnlyList<PackageDependency>)Array.Empty<PackageDependency>();
+        }
+        catch
+        {
+            // 依赖元数据不可读不影响入口程序集加载，仅缺少对应探测目录
+            return Array.Empty<PackageDependency>();
+        }
+    }
+
+    private static NuGetVersion? ResolveCachedDependencyVersion(
+        string packageCache,
+        string dependencyId,
+        VersionRange? versionRange)
+    {
+        var packageDirectory = Path.Combine(packageCache, dependencyId.ToLowerInvariant());
+        if (!Directory.Exists(packageDirectory)) return null;
+
+        var candidates = new List<NuGetVersion>();
+        foreach (var versionDirectory in Directory.EnumerateDirectories(packageDirectory))
+        {
+            if (!NuGetVersion.TryParse(Path.GetFileName(versionDirectory), out var version)) continue;
+            if (versionRange is not null && !versionRange.Satisfies(version)) continue;
+            candidates.Add(version);
+        }
+
+        // 与依赖解析默认的 Lowest 行为一致，优先最低满足版本，使探测目录与安装布局一致
+        return candidates
+            .OrderBy(v => v, VersionComparer.VersionRelease)
+            .FirstOrDefault();
+    }
+
     private string ReadPackageDescription(string? nupkgPath)
     {
-        if (string.IsNullOrEmpty(nupkgPath)) return string.Empty;
+        if (string.IsNullOrEmpty(nupkgPath) || !File.Exists(nupkgPath)) return string.Empty;
 
         try
         {
@@ -170,6 +399,19 @@ internal sealed class NuGetPluginInstaller
             throw new ArgumentException("PackageId 不能为空。", nameof(entry));
         if (string.IsNullOrWhiteSpace(entry.PackageSource))
             throw new ArgumentException("PackageSource 不能为空。", nameof(entry));
+        ValidatePackageVersion(entry);
+    }
+
+    /// <summary>
+    /// 校验可选的 PackageVersion：空值/空白表示自动选择版本；非空白时必须能解析为合法 NuGet 版本。
+    /// </summary>
+    internal static void ValidatePackageVersion(PluginPackageEntry entry)
+    {
+        if (string.IsNullOrWhiteSpace(entry.PackageVersion)) return;
+        if (NuGetVersion.TryParse(entry.PackageVersion.Trim(), out _)) return;
+
+        throw new InvalidOperationException(
+            $"插件 {entry.SetupItemName} 的 PackageVersion 不是有效的 NuGet 版本：{entry.PackageVersion}");
     }
 
     private static string ResolveSourceRoot(string packageSource)
@@ -454,11 +696,7 @@ internal sealed class NuGetPluginInstaller
                 .Where(File.Exists)
                 .ToList();
 
-            foreach (var directory in dlls.Select(d => Path.GetDirectoryName(d)!).Distinct(StringComparer.OrdinalIgnoreCase))
-            {
-                if (!probeDirectories.Contains(directory, StringComparer.OrdinalIgnoreCase))
-                    probeDirectories.Add(directory);
-            }
+            AddProbeDirectoriesFromDlls(dlls, probeDirectories);
 
             if (string.Equals(identity.Id, rootIdentity.Id, StringComparison.OrdinalIgnoreCase))
             {

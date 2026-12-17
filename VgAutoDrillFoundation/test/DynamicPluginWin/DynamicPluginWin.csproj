@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<OutputType>WinExe</OutputType>
+		<TargetFrameworks>net8.0-windows;net10.0-windows</TargetFrameworks>
+		<UseWindowsForms>true</UseWindowsForms>
+		<Description>WinForm 示例：演示 NuGet 包插件的发现、加载、卸载、状态刷新与错误处理</Description>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.Extensions.Configuration.Json" />
+		<PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\src\VgAutoDrill.Infrastructure.Plugin\VgAutoDrill.Infrastructure.Plugin.csproj" />
+		<ProjectReference Include="..\DemoContract\DemoContract.csproj" />
+		<!-- 示例插件仅用于构建顺序与生成 .nupkg，不引入编译期引用 -->
+		<!--<ProjectReference Include="..\DynamicPlugin\DynamicPlugin.csproj"
+		                  ReferenceOutputAssembly="false" />-->
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- 宿主配置随程序集复制到输出目录，运行时基于 AppContext.BaseDirectory 定位 -->
+		<None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
+
+
+	<!--
+		构建期生成示例 NuGet 包插件到输出目录 packages\：
+		- IsPackable/SuppressDependenciesWhenPacking 覆盖 DynamicPlugin 项目设置：
+		  打包多目标 lib（net8.0/net10.0），且不把宿主共享的 VgAutoDrill.Infrastructure.Plugin/DemoContract 写成包依赖；
+		- 仅在默认 TFM 构建完成后执行一次，避免多目标并行构建时写同一 nupkg 文件；
+		- PackageVersion 固定为 1.0.3.2，与 appsettings.json 中 PluginPackageOptions 的 PackageVersion 一致
+		  （工作区全仓版本号由 Directory.Build.props 统一管理，与示例包版本解耦）。
+	-->
+	<Target Name="PackDynamicPluginNuGetPackage"
+	        AfterTargets="Build"
+	        Condition="'$(TargetFramework)' == 'net10.0-windows'">
+		<PropertyGroup>
+			<_DemoPackageOutputDir>$(MSBuildProjectDirectory)\$(OutDir)packages\</_DemoPackageOutputDir>
+		</PropertyGroup>
+		<MakeDir Directories="$(_DemoPackageOutputDir)" />
+		<MSBuild Projects="..\DynamicPlugin\DynamicPlugin.csproj"
+		         Targets="Pack"
+		         RemoveProperties="TargetFramework;TargetFrameworks;RuntimeIdentifier;SelfContained"
+		         Properties="Configuration=$(Configuration);IsPackable=true;SuppressDependenciesWhenPacking=true;Authors=InteVega;PackageVersion=1.0.3.2;PackageOutputPath=$(_DemoPackageOutputDir)" />
+	</Target>
+
+</Project>

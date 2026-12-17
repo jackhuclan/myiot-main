@@ -2,11 +2,11 @@
 
 namespace UnitTest.VgAutoDrill.Infrastructure;
 
-internal class PluginTest : IPluginTest
+internal class Plugin1 : IPlugin1
 {
     private readonly FakePluginSetupOptions _fakePluginSetupOptions;
 
-    public PluginTest(IOptions<FakePluginSetupOptions> options)
+    public Plugin1(IOptions<FakePluginSetupOptions> options)
     {
         _fakePluginSetupOptions = options.Value;
     }

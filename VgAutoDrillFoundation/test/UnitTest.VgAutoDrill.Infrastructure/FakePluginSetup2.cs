@@ -1,6 +1,6 @@
-﻿using Microsoft.Extensions.Configuration;
+﻿using VgAutoDrill.Infrastructure.Plugin;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using VgAutoDrill.Infrastructure.Plugin;
 
 namespace UnitTest.VgAutoDrill.Infrastructure;
 
@@ -21,6 +21,6 @@ internal class FakePluginSetup2 : IPluginSetupItem
         services.Configure<FakePluginSetup2Options>(configuration.GetSection(nameof(FakePluginSetup2Options)));
 
         HasInstalled = true;
-        services.AddSingleton<IPluginTest2, PluginTest2>();
+        services.AddSingleton<IPlugin2, Plugin2>();
     }
 }

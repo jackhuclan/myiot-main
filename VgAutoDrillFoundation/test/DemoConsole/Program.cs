@@ -1,13 +1,13 @@
 ﻿using DemoContract;
+using VgAutoDrill.Infrastructure.Plugin;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using VgAutoDrill.Infrastructure.Plugin;
 
-// 1. 加载宿主配置（ConfigurationManager 同时实现 IConfigurationBuilder / IConfigurationManager，
-//    可直接传给目标框架提供的 AddPlugin 扩展）
-var configuration = new ConfigurationManager();
-configuration.SetBasePath(AppContext.BaseDirectory);
-configuration.AddJsonFile("appsettings.json", optional: false);
+// 1. 加载宿主配置
+var configuration = new ConfigurationBuilder()
+    .SetBasePath(AppContext.BaseDirectory)
+    .AddJsonFile("appsettings.json", optional: false)
+    .Build();
 
 // 2. 解析插件注册信息
 var pluginEntries = configuration.GetSection(nameof(PluginSetupOptions)).Get<PluginSetupOptions>();
@@ -20,14 +20,14 @@ if (pluginEntries is null || pluginEntries.Count == 0)
 Console.WriteLine("解析到的插件注册信息：");
 foreach (var entry in pluginEntries)
 {
-    Console.WriteLine($"  - {entry.PluginName}: Enabled={entry.Enabled}, LoadMode={entry.LoadMode}, " +
+    Console.WriteLine($"  - {entry.SetupItemName}: Enabled={entry.Enabled}, " +
                       $"Assembly={entry.AssemblyFileName}, Directory={entry.PluginDirectory}");
 }
 
-// 3. 按配置加载静态插件并注入服务（原有行为保持不变）；
-//    再注册动态插件运行时（未调用时宿主行为与静态模式完全一致）
+// 3. 按配置加载插件并注入服务（静态模式保持原有行为）
 var services = new ServiceCollection();
-services.AddPlugin(configuration);
+services.UsePlugins(configuration);
+// 注册 NuGet 包插件运行时（读取 PluginPackageOptions；本演示未配置包插件）
 services.AddPluginRuntime(configuration);
 
 using var provider = services.BuildServiceProvider();
@@ -44,25 +44,5 @@ Console.WriteLine("插件注入成功，调用结果：");
 Console.WriteLine($"  {greetingPlugin.Greet(string.Empty)}");
 Console.WriteLine($"  {greetingPlugin.Greet("DemoConsole")}");
 
-// 5. 演示动态加载模式：运行期加载 → 调用 → 重载 → 卸载
-var dynamicEntry = new PluginEntry
-{
-    PluginName = "DemoPluginSetup",
-    PluginDirectory = "plugins/DemoPlugin",
-    AssemblyFileName = "DemoPlugin.dll",
-    LoadMode = PluginLoadMode.Dynamic,
-    Enabled = true
-};
-
-var pluginManager = provider.GetRequiredService<IPluginManager>();
-
-var dynamicHandle = pluginManager.Load(dynamicEntry);
-Console.WriteLine("动态加载成功，调用结果：");
-Console.WriteLine($"  {dynamicHandle.GetService<IGreetingPlugin>()?.Greet("动态调用")}");
-
-var reloadedHandle = await pluginManager.ReloadAsync(dynamicEntry.PluginName);
-Console.WriteLine($"动态重载成功，旧句柄失效：{!dynamicHandle.IsLoaded}");
-Console.WriteLine($"  重载后调用结果：{reloadedHandle.GetService<IGreetingPlugin>()?.Greet("重载调用")}");
-
-await pluginManager.UnloadAsync(dynamicEntry.PluginName);
-Console.WriteLine($"动态卸载完成，句柄失效：{!reloadedHandle.IsLoaded}");
+// 5. 可热插拔插件统一以 NuGet 包提供：动态发现/加载/卸载示例见 DynamicPluginWin（IPluginPackageManager）
+Console.WriteLine("静态插件演示完成；动态（NuGet 包）插件示例见 DynamicPluginWin。");

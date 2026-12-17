@@ -2,7 +2,7 @@
 
 internal class FakePluginSetupOptions
 {
-    public string MyProperty { get; set; }
+    public string MyProperty { get; set; } = string.Empty;
 
     public TestKind TestKind { get; set; } = TestKind.One;
 }

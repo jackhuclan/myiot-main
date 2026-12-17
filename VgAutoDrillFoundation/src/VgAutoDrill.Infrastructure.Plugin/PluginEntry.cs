@@ -1,6 +1,6 @@
 ﻿namespace VgAutoDrill.Infrastructure.Plugin;
 
-public class PluginEntry
+public class PluginEntry : IPluginInfo
 {
     public bool Enabled { get; set; } = false;
     /// <summary>
@@ -12,11 +12,34 @@ public class PluginEntry
     /// </summary>
     public string AssemblyFileName { get; set; } = "*.dll";
     /// <summary>
-    /// 插件名称
+    /// 表示安装项的入口程序类型的名称。
     /// </summary>
-    public string PluginName { get; set; } = string.Empty;
+    public string SetupItemName { get; set; } = string.Empty;
+
+    string IPluginInfo.PluginName
+    {
+        get => SetupItemName;
+        set => SetupItemName = value;
+    }
     /// <summary>
-    /// 加载方式：Static 启动期加载（默认），Dynamic 运行期由 IPluginManager 加载
+    /// 插件显示名称
+    /// </summary>
+    public string DisplayName { get; set; } = string.Empty;
+    /// <summary>
+    /// 插件版本
+    /// </summary>
+    public string Version { get; set; } = string.Empty;
+    /// <summary>
+    /// 插件描述
+    /// </summary>
+    public string Description { get; set; } = string.Empty;
+    /// <summary>
+    /// 静态路径筛选标记：Static 启动期由 UsePlugins() 加载（默认）；
+    /// Dynamic 为已移除的单 DLL 动态模式的兼容标记，静态路径会跳过它（动态插件请改用 PluginPackageOptions NuGet 包）
     /// </summary>
     public PluginLoadMode LoadMode { get; set; } = PluginLoadMode.Static;
+    /// <summary>
+    /// 插件所在的路径
+    /// </summary>
+    public string PluginPath { get; set; } = string.Empty;
 }

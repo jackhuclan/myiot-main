@@ -8,7 +8,10 @@ public static class HostBuilderExtensions
 {
     private static Action<HostBuilderContext, IServiceCollection> _configurePlugins = (hostBuilderContext, services) =>
     {
-        var plugins = PluginSetupSelector.LoadFrom(hostBuilderContext.Configuration);
+        var options = hostBuilderContext.Configuration.GetSection(nameof(PluginSetupOptions)).Get<PluginSetupOptions>();
+        if (options == null) return;
+
+        var plugins = PluginSetupSelector.LoadFrom(options);
         if (plugins.Any())
         {
             var configBuilder = new ConfigurationBuilder();
@@ -32,5 +35,26 @@ public static class HostBuilderExtensions
     {
         return hostBuilder.ConfigureServices(HostBuilderExtensions._configurePlugins);
     }
-}
 
+    public static IServiceCollection UsePlugins(this IServiceCollection services, IConfiguration configuration)
+    {
+        var options = configuration.GetSection(nameof(PluginSetupOptions)).Get<PluginSetupOptions>();
+        if (options == null) return services;
+
+        var plugins = PluginSetupSelector.LoadFrom(options);
+        if (plugins.Any())
+        {
+            var configBuilder = new ConfigurationBuilder();
+            configBuilder.AddConfiguration(configuration, true);
+
+            foreach (var plugin in plugins)
+            {
+                plugin.Install(services, configBuilder);
+            }
+
+            services.AddSingleton(configBuilder.Build());
+        }
+
+        return services;
+    }
+}

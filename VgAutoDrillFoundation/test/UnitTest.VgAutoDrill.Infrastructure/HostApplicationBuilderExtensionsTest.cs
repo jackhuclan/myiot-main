@@ -16,14 +16,14 @@ public class HostApplicationBuilderExtensionsTest
         builder.AddPlugin();
         var app = builder.Build();
 
-        var plugin = app.Services.GetService<IPluginTest>();
-        var plugin2 = app.Services.GetService<IPluginTest2>();
+        var plugin = app.Services.GetService<IPlugin1>();
+        var plugin2 = app.Services.GetService<IPlugin2>();
         var pluginOptions = app.Services.GetService<IOptions<FakePluginSetupOptions>>()?.Value;
         var pluginOptions2 = app.Services.GetService<IOptions<FakePluginSetup2Options>>()?.Value;
         Assert.NotNull(plugin);
         Assert.NotNull(plugin2);
         Assert.NotNull(plugin.DoSomething());
-        Assert.NotNull(plugin2.DoSomething());
+        Assert.NotNull(plugin2.SayHello());
         Assert.NotNull(pluginOptions?.MyProperty);
         Assert.NotNull(pluginOptions2?.MyProperty);
     }

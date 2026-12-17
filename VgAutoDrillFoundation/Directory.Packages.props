@@ -39,6 +39,15 @@
     <PackageVersion Include="Microsoft.Extensions.Options" Version="8.0.2" />
     <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="8.0.0" />
 
+    <!-- NuGet 包插件：本地 .nupkg 依赖解析与解压安装（方案 A） -->
+    <PackageVersion Include="NuGet.Common" Version="6.8.2" />
+    <PackageVersion Include="NuGet.Configuration" Version="6.8.2" />
+    <PackageVersion Include="NuGet.Frameworks" Version="6.8.2" />
+    <PackageVersion Include="NuGet.Packaging" Version="6.8.2" />
+    <PackageVersion Include="NuGet.Protocol" Version="6.8.2" />
+    <PackageVersion Include="NuGet.Resolver" Version="6.8.2" />
+    <PackageVersion Include="NuGet.Versioning" Version="6.8.2" />
+
     <!-- 测试相关（冲突包统一取主流较新版本） -->
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
     <PackageVersion Include="Moq" Version="4.20.72" />

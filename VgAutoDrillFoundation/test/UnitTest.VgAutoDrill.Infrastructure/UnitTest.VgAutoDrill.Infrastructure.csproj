@@ -14,6 +14,9 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Options" />
+    <PackageReference Include="NuGet.Frameworks" />
+    <PackageReference Include="NuGet.Packaging" />
+    <PackageReference Include="NuGet.Versioning" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Moq" />
     <PackageReference Include="xunit" />
@@ -30,13 +33,22 @@
     <ProjectReference Include="..\..\src\VgAutoDrill.Fundation.Utils\VgAutoDrill.Fundation.Utils.csproj" />
     <ProjectReference Include="..\..\src\VgAutoDrill.Infrastructure\VgAutoDrill.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\VgAutoDrill.Infrastructure.Plugin\VgAutoDrill.Infrastructure.Plugin.csproj" />
-    <ProjectReference Include="..\DemoPlugin\DemoPlugin.csproj" />
-    <!-- 仅部署为待加载的动态插件程序集，不引入编译期引用 -->
+    <!-- 共享契约（动态插件测试需要以宿主身份引用 IGreetingPlugin） -->
+    <ProjectReference Include="..\DemoContract\DemoContract.csproj" />
+    <!-- 仅部署为待加载插件程序集，不引入编译期引用 -->
+    <ProjectReference Include="..\DemoPlugin\DemoPlugin.csproj"
+                      ReferenceOutputAssembly="false"
+                      OutputItemType="Content"
+                      CopyToOutputDirectory="Always"
+                      Link="plugins\DemoPlugin\DemoPlugin.dll" />
     <ProjectReference Include="..\DynamicPlugin\DynamicPlugin.csproj"
                       ReferenceOutputAssembly="false"
                       OutputItemType="Content"
                       CopyToOutputDirectory="Always"
                       Link="plugins\DynamicPlugin\DynamicPlugin.dll" />
+    <None Include="..\DynamicPlugin\DynamicProbePlugin.json"
+          Link="plugins\DynamicPlugin\DynamicProbePlugin.json"
+          CopyToOutputDirectory="Always" />
   </ItemGroup>
 
   <!-- 动态插件测试：DemoPlugin 的 JSON 配置按插件目录布局部署到 plugins\DemoPlugin -->
@@ -50,9 +62,6 @@
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
     <None Update="PluginAppSettings2.json">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </None>
-    <None Update="PluginAppSettingsFuzzy.json">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
     <None Update="PluginAppSettings.json">

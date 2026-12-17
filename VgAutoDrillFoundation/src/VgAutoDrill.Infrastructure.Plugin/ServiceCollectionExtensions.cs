@@ -5,24 +5,25 @@ using Microsoft.Extensions.Logging;
 
 namespace VgAutoDrill.Infrastructure.Plugin;
 
-public static class PluginRuntimeServiceCollectionExtensions
+public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// 注册动态插件运行时管理器。未调用本方法时宿主行为与静态加载模式完全一致。
+    /// 注册插件运行时（NuGet 包插件的发现/安装/加载/卸载）。未调用本方法时宿主行为与静态加载模式完全一致。
     /// </summary>
     /// <param name="services">宿主服务集合。</param>
     /// <param name="configuration">宿主配置；为空时使用容器中的 IConfiguration。</param>
     public static IServiceCollection AddPluginRuntime(this IServiceCollection services, IConfiguration? configuration = null)
     {
-        services.TryAddSingleton<IPluginManager>(sp =>
+        services.TryAddSingleton<PluginPackageManager>(sp =>
         {
             var config = configuration
                          ?? sp.GetService<IConfiguration>()
                          ?? new ConfigurationBuilder().Build();
-            return new PluginManager(config, sp.GetService<ILogger<PluginManager>>());
+            return new PluginPackageManager(config, sp.GetService<ILogger<PluginPackageManager>>());
         });
+        services.TryAddSingleton<IPluginPackageManager>(sp => sp.GetRequiredService<PluginPackageManager>());
 
-        services.AddHostedService<PluginManagerHostedService>();
+        services.AddHostedService<PluginPackageManagerHostedService>();
         return services;
     }
 }

@@ -1,7 +1,6 @@
 {
   "GreetingPluginExtraOptions": {
     "Prefix": "[Extra] ",
-    "ExtraTag": "ExtraConfig",
-    "Suffix": " (enabled)"
+    "Suffix": " [Extra-Suffix]"
   }
 }

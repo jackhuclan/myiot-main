@@ -1,21 +1,19 @@
 namespace VgAutoDrill.Infrastructure.Plugin;
 
 /// <summary>
-/// 动态插件句柄，卸载后 IsLoaded 变为 false，Services 置空。
+/// 包插件句柄，卸载后 IsLoaded 变为 false，Services 置空。
 /// </summary>
 public sealed class PluginHandle
 {
-    internal PluginHandle(PluginEntry options, string pluginFilePath)
+    internal PluginHandle(PluginPackageEntry package)
     {
-        Options = options;
-        PluginFilePath = pluginFilePath;
+        Package = package ?? throw new ArgumentNullException(nameof(package));
     }
 
-    public PluginEntry Options { get; }
-
-    public string PluginName => Options.PluginName;
-
-    public string PluginFilePath { get; }
+    /// <summary>
+    /// 加载该插件所用的包配置条目（含 PackageId/PackageVersion/PackageSource 等）。
+    /// </summary>
+    public PluginPackageEntry Package { get; }
 
     /// <summary>
     /// 插件是否处于已加载状态。

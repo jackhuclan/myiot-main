@@ -1,16 +1,16 @@
 {
     "PluginSetupOptions": [
-        {
-            "PluginDirectory": ".",
-            "AssemblyFileName": "UnitTest.VgAutoDrill.Infrastructure.dll",
-            "PluginName": "FakePluginSetup",
-            "Enabled": true
-        },
-        {
-            "PluginDirectory": ".",
-            "AssemblyFileName": "UnitTest.VgAutoDrill.Infrastructure.dll",
-            "PluginName": "FakePluginSetup2",
-            "Enabled": false
-        }
+      {
+        "PluginDirectory": ".",
+        "AssemblyFileName": "UnitTest.VgAutoDrill.Infrastructure.dll",
+        "SetupItemName": "FakePluginSetup",
+        "Enabled": true
+      },
+      {
+        "PluginDirectory": ".",
+        "AssemblyFileName": "UnitTest.VgAutoDrill.Infrastructure.dll",
+        "SetupItemName": "FakePluginSetup2",
+        "Enabled": false
+      }
     ]
 }

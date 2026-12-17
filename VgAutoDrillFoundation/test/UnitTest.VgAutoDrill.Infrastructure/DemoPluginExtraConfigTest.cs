@@ -90,7 +90,7 @@ public class DemoPluginExtraConfigTest
         try
         {
             File.Copy(
-                Path.Combine(AppContext.BaseDirectory, "DemoPlugin.dll"),
+                Path.Combine(AppContext.BaseDirectory, "plugins", "DemoPlugin", "DemoPlugin.dll"),
                 Path.Combine(pluginDir, "DemoPlugin.dll"));
             File.WriteAllText(Path.Combine(pluginDir, "DemoPlugin.json"), MainConfigJson);
             if (extraJson is not null)
@@ -101,7 +101,7 @@ public class DemoPluginExtraConfigTest
             {
                 ["PluginSetupOptions:0:PluginDirectory"] = pluginDir,
                 ["PluginSetupOptions:0:AssemblyFileName"] = "DemoPlugin.dll",
-                ["PluginSetupOptions:0:PluginName"] = "DemoPluginSetup",
+                ["PluginSetupOptions:0:SetupItemName"] = "DemoPluginSetup",
                 ["PluginSetupOptions:0:Enabled"] = "true",
             });
 
@@ -117,9 +117,9 @@ public class DemoPluginExtraConfigTest
             {
                 Directory.Delete(pluginDir, recursive: true);
             }
-            catch (IOException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // 程序集加载后文件可能短暂锁定，交由系统清理临时目录即可
+                // 程序集加载后文件可能短暂锁定或占用，交由系统清理临时目录即可
             }
         }
     }

@@ -1,6 +1,6 @@
 ﻿namespace UnitTest.VgAutoDrill.Infrastructure;
 
-internal interface IPluginTest2
+internal interface IPlugin1
 {
     string DoSomething();
 }

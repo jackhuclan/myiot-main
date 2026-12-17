@@ -15,4 +15,22 @@
 		<ProjectReference Include="..\DemoContract\DemoContract.csproj" />
 	</ItemGroup>
 
+	<PropertyGroup>
+		<!-- 多目标打包时按 TFM 将配置写入 lib/{tfm}，与入口程序集同目录。 -->
+		<TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);IncludeDynamicProbeConfigInPackage</TargetsForTfmSpecificContentInPackage>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<!-- 插件配置随程序集发布到输出目录，供 Install 按插件目录定位。 -->
+		<None Update="DynamicProbePlugin.json" CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
+
+	<Target Name="IncludeDynamicProbeConfigInPackage">
+		<ItemGroup>
+			<TfmSpecificPackageFile Include="$(MSBuildProjectDirectory)\DynamicProbePlugin.json">
+				<PackagePath>lib/$(TargetFramework)/</PackagePath>
+			</TfmSpecificPackageFile>
+		</ItemGroup>
+	</Target>
+
 </Project>

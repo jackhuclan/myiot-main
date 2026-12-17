@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DemoPlugin;
 
 /// <summary>
-/// 插件安装入口。类名需与配置文件中的 PluginName 完全一致。
+/// 插件安装入口。类名需与配置文件中的 SetupItemName 完全一致。
 /// </summary>
 internal class DemoPluginSetup : IPluginSetupItem
 {

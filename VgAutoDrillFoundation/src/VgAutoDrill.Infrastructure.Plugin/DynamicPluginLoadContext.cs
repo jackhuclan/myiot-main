@@ -6,7 +6,7 @@ namespace VgAutoDrill.Infrastructure.Plugin;
 /// <summary>
 /// 可回收的插件程序集加载上下文。
 /// 宿主已有的程序集回落到默认上下文以保证契约类型身份一致，
-/// 插件私有依赖优先按 deps.json 解析，其次在插件目录与依赖探测目录内探测。
+/// 插件私有依赖优先按 deps.json 解析，其次在插件目录与包依赖探测目录内探测。
 /// </summary>
 internal sealed class DynamicPluginLoadContext : AssemblyLoadContext
 {
@@ -47,7 +47,6 @@ internal sealed class DynamicPluginLoadContext : AssemblyLoadContext
             _resolver = null;
         }
     }
-
     protected override Assembly? Load(AssemblyName assemblyName)
     {
         // 1. 宿主已加载或可解析的共享程序集交给默认上下文，避免契约类型身份分裂

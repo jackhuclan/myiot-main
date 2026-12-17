@@ -5,20 +5,21 @@ namespace VgAutoDrill.Infrastructure.Plugin;
 public class PluginSetupDescriptor
 {
     public PluginSetupDescriptor(string pluginFilePath,
-        string pluginName,
         Assembly pluginAssembly,
         Type pluginSetupType,
         PluginEntry pluginOptions)
     {
         PluginFilePath = pluginFilePath;
-        PluginName = pluginName;
         PluginAssembly = pluginAssembly;
         PluginSetupType = pluginSetupType;
         PluginOptions = pluginOptions;
     }
 
     public string PluginFilePath { get; }
-    public string PluginName { get; }
+    public string PluginName => PluginOptions.SetupItemName;
+    public string DisplayName => PluginOptions.DisplayName;
+    public string Version => PluginOptions.Version;
+    public string Description => PluginOptions.Description;
     public Assembly PluginAssembly { get; }
     public Type PluginSetupType { get; }
     public PluginEntry PluginOptions { get; }

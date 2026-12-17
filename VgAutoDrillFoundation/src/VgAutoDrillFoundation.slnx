@@ -29,6 +29,7 @@
     <Project Path="../test/DemoContract/DemoContract.csproj" />
     <Project Path="../test/DemoPlugin/DemoPlugin.csproj" />
     <Project Path="../test/DynamicPlugin/DynamicPlugin.csproj" />
+    <Project Path="../test/DynamicPluginWin/DynamicPluginWin.csproj" />
     <Project Path="../test/PipeClientTest/PipeClientTest.csproj" />
     <Project Path="../test/PipeServerTest/PipeServerTest.csproj" />
     <Project Path="../test/UnitTest.VgAutoDrill.Fundation.Iot/UnitTest.VgAutoDrill.Fundation.Iot.csproj" />

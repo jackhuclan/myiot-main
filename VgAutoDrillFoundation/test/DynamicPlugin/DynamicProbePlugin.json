@@ -1,0 +1,6 @@
+{
+  "DynamicProbe": {
+    "ProbeFile": "probe.log",
+    "ThrowAt": ""
+  }
+}

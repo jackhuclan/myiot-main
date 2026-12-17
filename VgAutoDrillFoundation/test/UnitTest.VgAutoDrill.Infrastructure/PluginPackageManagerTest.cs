@@ -1469,6 +1469,269 @@ public class PluginPackageManagerTest
         await manager.DisposeAsync();
     }
 
+    [Fact]
+    public void PluginPackageEntry_ReuseHostContainer_DefaultsToTrue()
+    {
+        Assert.True(new PluginPackageEntry().ReuseHostContainer);
+    }
+
+    [Fact]
+    public async Task LoadPackageAsync_ReuseHostContainerDefault_RegistersServicesAndConfigurationIntoHostCollection()
+    {
+        using var env = new PackageTestEnvironment();
+        var probeFile = env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage();
+
+        var hostConfiguration = BuildHostConfiguration("embedded-host");
+        var hostServices = new ServiceCollection();
+        var manager = new PluginPackageManager(
+            hostConfiguration,
+            hostServices: hostServices);
+        var entry = env.CreateEntry();
+        Assert.True(entry.ReuseHostContainer);
+
+        var handle = await manager.LoadPackageAsync(entry);
+
+        Assert.True(handle.IsLoaded);
+        Assert.Contains(hostServices, d => d.ServiceType == typeof(IGreetingPlugin));
+        var resolvedConfiguration = handle.GetService<IConfiguration>();
+        Assert.NotNull(resolvedConfiguration);
+        Assert.NotSame(hostConfiguration, resolvedConfiguration);
+        var configurationDescriptor = hostServices.Single(d => d.ServiceType == typeof(IConfiguration));
+        Assert.Same(resolvedConfiguration, configurationDescriptor.ImplementationInstance);
+        Assert.Contains(hostServices, d => d.ServiceType == typeof(IPluginInfo));
+        Assert.Equal("DynamicProbe:embedded", handle.GetService<IGreetingPlugin>()?.Greet("embedded"));
+        Assert.Equal("embedded-host", resolvedConfiguration!["Host:Name"]);
+        Assert.NotNull(resolvedConfiguration["DynamicProbe:ProbeFile"]);
+        Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(probeFile));
+
+        await manager.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task LoadPackageAsync_ReuseHostContainerFalse_RegistersIntoIsolatedCollection()
+    {
+        using var env = new PackageTestEnvironment();
+        var probeFile = env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage();
+
+        var hostConfiguration = BuildHostConfiguration("isolated-host");
+        var hostServices = new ServiceCollection();
+        var manager = new PluginPackageManager(
+            hostConfiguration,
+            hostServices: hostServices);
+        var entry = env.CreateEntry();
+        entry.ReuseHostContainer = false;
+
+        var handle = await manager.LoadPackageAsync(entry);
+
+        Assert.True(handle.IsLoaded);
+        Assert.Empty(hostServices);
+        Assert.Equal("DynamicProbe:isolated", handle.GetService<IGreetingPlugin>()?.Greet("isolated"));
+        var resolvedConfiguration = handle.GetService<IConfiguration>();
+        Assert.NotNull(resolvedConfiguration);
+        Assert.NotSame(hostConfiguration, resolvedConfiguration);
+        Assert.NotNull(resolvedConfiguration!["DynamicProbe:ProbeFile"]);
+        Assert.Equal("isolated-host", resolvedConfiguration["Host:Name"]);
+        Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(probeFile));
+
+        await manager.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task LoadPackageAsync_ReuseHostContainerTrueWithoutHostCollection_FallsBackToIsolatedCollection()
+    {
+        using var env = new PackageTestEnvironment();
+        var probeFile = env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage();
+
+        var hostConfiguration = BuildHostConfiguration("fallback-host");
+        var manager = new PluginPackageManager(hostConfiguration);
+        var entry = env.CreateEntry();
+        Assert.True(entry.ReuseHostContainer);
+
+        var handle = await manager.LoadPackageAsync(entry);
+
+        Assert.True(handle.IsLoaded);
+        Assert.Equal("DynamicProbe:fallback-host", handle.GetService<IGreetingPlugin>()?.Greet("fallback-host"));
+        var resolvedConfiguration = handle.GetService<IConfiguration>();
+        Assert.NotNull(resolvedConfiguration);
+        Assert.NotSame(hostConfiguration, resolvedConfiguration);
+        Assert.NotNull(resolvedConfiguration!["DynamicProbe:ProbeFile"]);
+        Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(probeFile));
+
+        await manager.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task AddPluginRuntime_DefaultReuseHostContainer_RegistersPluginServicesIntoHostCollection()
+    {
+        using var env = new PackageTestEnvironment();
+        env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage();
+
+        var configuration = new ConfigurationBuilder().Build();
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddPluginRuntime(configuration);
+
+        using var provider = services.BuildServiceProvider();
+        var manager = provider.GetRequiredService<IPluginPackageManager>();
+        var entry = env.CreateEntry();
+
+        var handle = await manager.LoadPackageAsync(entry);
+
+        Assert.True(handle.IsLoaded);
+        Assert.Contains(services, d => d.ServiceType == typeof(IGreetingPlugin));
+        Assert.Contains(services, d => d.ServiceType == typeof(IPluginInfo));
+        Assert.Equal("DynamicProbe:runtime", handle.GetService<IGreetingPlugin>()?.Greet("runtime"));
+        var resolvedConfiguration = handle.GetService<IConfiguration>();
+        Assert.NotNull(resolvedConfiguration);
+        Assert.NotSame(configuration, resolvedConfiguration);
+        Assert.NotNull(resolvedConfiguration!["DynamicProbe:ProbeFile"]);
+        var configurationDescriptor = services.Single(d => d.ServiceType == typeof(IConfiguration));
+        Assert.Same(resolvedConfiguration, configurationDescriptor.ImplementationInstance);
+
+        await manager.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task LoadPackageAsync_ReuseHostContainerTrue_ReplacesExistingHostConfigurationRegistration()
+    {
+        using var env = new PackageTestEnvironment();
+        env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage();
+
+        var managerConfiguration = BuildHostConfiguration("manager-host");
+        var hostRegisteredConfiguration = BuildHostConfiguration("di-host");
+        var hostServices = new ServiceCollection();
+        hostServices.AddSingleton<IConfiguration>(hostRegisteredConfiguration);
+        var manager = new PluginPackageManager(managerConfiguration, hostServices: hostServices);
+
+        var handle = await manager.LoadPackageAsync(env.CreateEntry());
+
+        var configurationDescriptor = Assert.Single(hostServices, d => d.ServiceType == typeof(IConfiguration));
+        Assert.NotSame(hostRegisteredConfiguration, configurationDescriptor.ImplementationInstance);
+        var resolvedConfiguration = handle.GetService<IConfiguration>();
+        Assert.Same(configurationDescriptor.ImplementationInstance, resolvedConfiguration);
+        Assert.NotSame(hostRegisteredConfiguration, resolvedConfiguration);
+        Assert.Equal("manager-host", resolvedConfiguration?["Host:Name"]);
+
+        await manager.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task LoadPackageAsync_ReuseHostContainerTrue_PluginConfigurationOverridesHostAndUpdatesDependencyInjection()
+    {
+        using var env = new PackageTestEnvironment();
+        var probeFile = env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage();
+
+        var hostProbeFile = probeFile + ".host";
+        var hostConfiguration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Host:Name"] = "override-host",
+                ["DynamicProbe:ProbeFile"] = hostProbeFile
+            })
+            .Build();
+        var hostServices = new ServiceCollection();
+        hostServices.AddSingleton<IConfiguration>(hostConfiguration);
+        var manager = new PluginPackageManager(hostConfiguration, hostServices: hostServices);
+
+        var entry = env.CreateEntry();
+        Assert.True(entry.ReuseHostContainer);
+        var handle = await manager.LoadPackageAsync(entry);
+
+        Assert.True(handle.IsLoaded);
+        var resolvedConfiguration = handle.GetService<IConfiguration>();
+        Assert.NotNull(resolvedConfiguration);
+        Assert.NotSame(hostConfiguration, resolvedConfiguration);
+        // 插件配置覆盖同名宿主配置，宿主其余配置保留
+        Assert.Equal(probeFile, resolvedConfiguration!["DynamicProbe:ProbeFile"]);
+        Assert.Equal("override-host", resolvedConfiguration["Host:Name"]);
+        // 宿主集合中的 IConfiguration 注册已更新为合并后的配置
+        var configurationDescriptor = Assert.Single(hostServices, d => d.ServiceType == typeof(IConfiguration));
+        Assert.Same(resolvedConfiguration, configurationDescriptor.ImplementationInstance);
+        Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(probeFile));
+
+        using var hostProvider = hostServices.BuildServiceProvider();
+        var providerConfiguration = hostProvider.GetRequiredService<IConfiguration>();
+        Assert.Same(resolvedConfiguration, providerConfiguration);
+        Assert.Equal(probeFile, providerConfiguration["DynamicProbe:ProbeFile"]);
+
+        await manager.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task AddPluginRuntime_WithoutPreRegisteredConfiguration_EmbeddedPluginResolvesHostConfiguration()
+    {
+        using var env = new PackageTestEnvironment();
+        env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage();
+
+        var configuration = BuildHostConfiguration("runtime-host");
+        var services = new ServiceCollection();
+        services.AddPluginRuntime(configuration);
+
+        using var provider = services.BuildServiceProvider();
+        var manager = provider.GetRequiredService<IPluginPackageManager>();
+        var handle = await manager.LoadPackageAsync(env.CreateEntry());
+
+        var configurationDescriptor = Assert.Single(services, d => d.ServiceType == typeof(IConfiguration));
+        var resolvedConfiguration = handle.GetService<IConfiguration>();
+        Assert.NotNull(resolvedConfiguration);
+        Assert.Same(resolvedConfiguration, configurationDescriptor.ImplementationInstance);
+        Assert.NotSame(configuration, resolvedConfiguration);
+        Assert.Equal("runtime-host", resolvedConfiguration!["Host:Name"]);
+        Assert.NotNull(resolvedConfiguration["DynamicProbe:ProbeFile"]);
+
+        await manager.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task LoadConfiguredPackagesAsync_ReuseHostContainerFalse_LeavesHostCollectionUntouched()
+    {
+        using var env = new PackageTestEnvironment();
+        var probeFile = env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage();
+
+        var entry = env.CreateEntry();
+        entry.ReuseHostContainer = false;
+        var hostServices = new ServiceCollection();
+        var manager = new PluginPackageManager(
+            BuildPackageConfiguration(entry),
+            hostServices: hostServices);
+
+        var loaded = await manager.LoadConfiguredPackagesAsync();
+
+        var handle = Assert.Single(loaded);
+        Assert.True(handle.IsLoaded);
+        Assert.Empty(hostServices);
+        Assert.Equal("DynamicProbe:configured-isolated", handle.GetService<IGreetingPlugin>()?.Greet("configured-isolated"));
+        Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(probeFile));
+
+        await manager.DisposeAsync();
+    }
+
+    private static IConfiguration BuildHostConfiguration(string hostName)
+    {
+        return new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Host:Name"] = hostName
+            })
+            .Build();
+    }
+
     private static IConfiguration BuildPackageConfiguration(params PluginPackageEntry[] entries)
     {
         var values = new Dictionary<string, string?>();
@@ -1484,6 +1747,7 @@ public class PluginPackageManagerTest
             values[$"{prefix}:TargetFramework"] = entry.TargetFramework;
             values[$"{prefix}:Enabled"] = entry.Enabled ? "true" : "false";
             values[$"{prefix}:ForceReinstall"] = entry.ForceReinstall ? "true" : "false";
+            values[$"{prefix}:ReuseHostContainer"] = entry.ReuseHostContainer ? "true" : "false";
             if (!string.IsNullOrEmpty(entry.EntryAssembly))
                 values[$"{prefix}:EntryAssembly"] = entry.EntryAssembly;
         }

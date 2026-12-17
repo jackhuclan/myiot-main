@@ -35,7 +35,7 @@ public static class ServiceCollectionExtensions
             var config = configuration
                          ?? sp.GetService<IConfiguration>()
                          ?? new ConfigurationBuilder().Build();
-            return new PluginPackageManager(config, sp.GetService<ILogger<PluginPackageManager>>());
+            return new PluginPackageManager(config, sp.GetService<ILogger<PluginPackageManager>>(), services);
         });
         services.TryAddSingleton<IPluginPackageManager>(sp => sp.GetRequiredService<PluginPackageManager>());
 

@@ -19,6 +19,7 @@ internal sealed class PluginPackageManager : IPluginPackageManager
 {
     private readonly IConfiguration _configuration;
     private readonly ILogger<PluginPackageManager>? _logger;
+    private readonly IServiceCollection? _hostServices;
     private readonly NuGetPluginInstaller _installer;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<string, PluginHandle> _handles = new(StringComparer.OrdinalIgnoreCase);
@@ -26,10 +27,14 @@ internal sealed class PluginPackageManager : IPluginPackageManager
     private readonly object _sync = new();
     private bool _disposed;
 
-    public PluginPackageManager(IConfiguration configuration, ILogger<PluginPackageManager>? logger = null)
+    public PluginPackageManager(
+        IConfiguration configuration,
+        ILogger<PluginPackageManager>? logger = null,
+        IServiceCollection? hostServices = null)
     {
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
         _logger = logger;
+        _hostServices = hostServices;
         _installer = new NuGetPluginInstaller(new NuGetLoggerAdapter(logger));
     }
 
@@ -358,14 +363,24 @@ internal sealed class PluginPackageManager : IPluginPackageManager
             var setup = descriptor.Create()
                         ?? throw new InvalidOperationException($"无法创建插件安装类实例：{entry.SetupItemName}。");
 
-            var services = new ServiceCollection();
+            // 复用宿主容器且宿主已提供服务集合时复用宿主集合；否则为插件创建独立服务集合
+            var useHostServices = entry.ReuseHostContainer && _hostServices is not null;
+            var services = useHostServices ? _hostServices! : new ServiceCollection();
             var configBuilder = new ConfigurationBuilder();
             configBuilder.AddConfiguration(_configuration, true);
 
             setup.Install(services, configBuilder);
 
             var pluginConfiguration = configBuilder.Build();
-            services.TryAddSingleton<IConfiguration>(pluginConfiguration);
+            if (useHostServices)
+            {
+                services.RemoveAll<IConfiguration>();
+                services.AddSingleton<IConfiguration>(pluginConfiguration);
+            }
+            else
+            {
+                services.TryAddSingleton<IConfiguration>(pluginConfiguration);
+            }
             services.TryAddSingleton<IPluginInfo>(descriptorOptions);
 
             var provider = services.BuildServiceProvider();

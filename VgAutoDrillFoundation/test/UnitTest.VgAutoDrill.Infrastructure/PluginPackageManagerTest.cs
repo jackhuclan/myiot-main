@@ -1339,6 +1339,136 @@ public class PluginPackageManagerTest
         await manager.DisposeAsync();
     }
 
+    [Fact]
+    public void PluginPackageEntry_ForceReinstall_DefaultsToFalse()
+    {
+        Assert.False(new PluginPackageEntry().ForceReinstall);
+    }
+
+    [Fact]
+    public async Task TryLoadCachedPackageAsync_ForceReinstallFalse_ReusesCache()
+    {
+        using var env = new PackageTestEnvironment();
+        env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage();
+        await PopulateCacheAsync(env, env.CreateEntry());
+        Directory.Delete(env.SourceDirectory, recursive: true);
+
+        var manager = new PluginPackageManager(new ConfigurationBuilder().Build());
+        var entry = env.CreateEntry();
+        Assert.False(entry.ForceReinstall);
+
+        var handle = await manager.TryLoadCachedPackageAsync(entry);
+
+        Assert.NotNull(handle);
+        Assert.True(handle!.IsLoaded);
+        Assert.Equal("DynamicProbe:cached-false", handle.GetService<IGreetingPlugin>()?.Greet("cached-false"));
+
+        await manager.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task LoadPackageAsync_ForceReinstallTrue_WithExistingCache_ReextractsAndInstalls()
+    {
+        using var env = new PackageTestEnvironment();
+        var probeFile = env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage();
+        await PopulateCacheAsync(env, env.CreateEntry());
+
+        // 缓存标记为已安装但入口程序集被破坏：复用缓存会跳过解压并失败
+        var cachedDll = Path.Combine(
+            env.PackageCache, "dynamicplugin", "1.0.0", "lib", PackageTfm, "DynamicPlugin.dll");
+        Assert.True(File.Exists(cachedDll));
+        File.Delete(cachedDll);
+
+        var manager = new PluginPackageManager(new ConfigurationBuilder().Build());
+        var entry = env.CreateEntry();
+        entry.ForceReinstall = true;
+
+        var handle = await manager.LoadPackageAsync(entry);
+
+        Assert.True(handle.IsLoaded);
+        Assert.True(File.Exists(cachedDll));
+        Assert.Equal("DynamicProbe:forced", handle.GetService<IGreetingPlugin>()?.Greet("forced"));
+        Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(probeFile));
+
+        await manager.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task TryLoadCachedPackageAsync_ForceReinstallTrue_ReturnsNullEvenWithCache()
+    {
+        using var env = new PackageTestEnvironment();
+        env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage();
+        await PopulateCacheAsync(env, env.CreateEntry());
+
+        var manager = new PluginPackageManager(new ConfigurationBuilder().Build());
+        var entry = env.CreateEntry();
+        entry.ForceReinstall = true;
+
+        Assert.Null(await manager.TryLoadCachedPackageAsync(entry));
+        Assert.Empty(manager.Plugins);
+        Assert.Null(manager.Find(PackageId));
+
+        await manager.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task LoadConfiguredPackagesAsync_ForceReinstallTrue_ReinstallsInsteadOfCachedLoad()
+    {
+        using var env = new PackageTestEnvironment();
+        var probeFile = env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage();
+        var cachedEntry = env.CreateEntry();
+        await PopulateCacheAsync(env, cachedEntry);
+
+        // 篡改缓存中的已安装配置使缓存加载失败；强制重装应从源包重新解压覆盖
+        env.OverwriteInstalledProbeConfig(throwAt: "Install");
+
+        var entry = env.CreateEntry();
+        entry.ForceReinstall = true;
+        var manager = new PluginPackageManager(BuildPackageConfiguration(entry));
+        var loaded = await manager.LoadConfiguredPackagesAsync();
+
+        var handle = Assert.Single(loaded);
+        Assert.True(handle.IsLoaded);
+        Assert.Equal("DynamicProbe:configured-force", handle.GetService<IGreetingPlugin>()?.Greet("configured-force"));
+        Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(probeFile));
+
+        await manager.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task LoadPackageAsync_ForceReinstallTrue_WithoutCache_InstallsNormally()
+    {
+        using var env = new PackageTestEnvironment();
+        var probeFile = env.WriteProbeConfig();
+        env.CreateContractPackages();
+        env.CreatePluginPackage();
+        Assert.False(Directory.Exists(env.PackageCache));
+
+        var manager = new PluginPackageManager(new ConfigurationBuilder().Build());
+        var entry = env.CreateEntry();
+        entry.ForceReinstall = true;
+
+        var handle = await manager.LoadPackageAsync(entry);
+
+        Assert.True(handle.IsLoaded);
+        Assert.Equal("DynamicProbe:forced-fresh", handle.GetService<IGreetingPlugin>()?.Greet("forced-fresh"));
+        Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(probeFile));
+        var resolver = new VersionFolderPathResolver(env.PackageCache);
+        Assert.True(File.Exists(resolver.GetNupkgMetadataPath(PackageId, NuGetVersion.Parse("1.0.0"))));
+        Assert.True(File.Exists(Path.Combine(
+            env.PackageCache, "dynamicplugin", "1.0.0", "lib", PackageTfm, "DynamicPlugin.dll")));
+
+        await manager.DisposeAsync();
+    }
+
     private static IConfiguration BuildPackageConfiguration(params PluginPackageEntry[] entries)
     {
         var values = new Dictionary<string, string?>();
@@ -1353,6 +1483,7 @@ public class PluginPackageManagerTest
             values[$"{prefix}:PackageCache"] = entry.PackageCache;
             values[$"{prefix}:TargetFramework"] = entry.TargetFramework;
             values[$"{prefix}:Enabled"] = entry.Enabled ? "true" : "false";
+            values[$"{prefix}:ForceReinstall"] = entry.ForceReinstall ? "true" : "false";
             if (!string.IsNullOrEmpty(entry.EntryAssembly))
                 values[$"{prefix}:EntryAssembly"] = entry.EntryAssembly;
         }

@@ -127,6 +127,7 @@ internal sealed class NuGetPluginInstaller
                 identity,
                 nupkgPath,
                 sourceRoot,
+                entry.ForceReinstall,
                 cancellationToken).ConfigureAwait(false);
         }
 
@@ -151,6 +152,8 @@ internal sealed class NuGetPluginInstaller
     {
         layout = null;
         if (string.IsNullOrWhiteSpace(entry.PackageId)) return false;
+        // 强制重新安装时不得复用缓存布局，交由完整安装流程重新解压
+        if (entry.ForceReinstall) return false;
 
         var rootVersion = ResolveCachedRootVersion(entry, packageCache);
         if (rootVersion is null) return false;
@@ -630,11 +633,23 @@ internal sealed class NuGetPluginInstaller
         PackageIdentity identity,
         string nupkgPath,
         string sourceRoot,
+        bool forceReinstall,
         CancellationToken cancellationToken)
     {
         var metadataPath = versionFolderResolver.GetNupkgMetadataPath(identity.Id, identity.Version);
-        if (File.Exists(metadataPath))
+        if (forceReinstall)
+        {
+            // 强制重装：清除已安装目录与元数据，确保后续完整重新解压
+            var installPath = versionFolderResolver.GetInstallPath(identity.Id, identity.Version);
+            if (Directory.Exists(installPath))
+                Directory.Delete(installPath, recursive: true);
+            if (File.Exists(metadataPath))
+                File.Delete(metadataPath);
+        }
+        else if (File.Exists(metadataPath))
+        {
             return;
+        }
 
         _logger.LogInformation($"安装插件包 {identity.Id} {identity.Version.ToNormalizedString()} 到 {packageCache}");
 

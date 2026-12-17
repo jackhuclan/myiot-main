@@ -323,7 +323,8 @@ internal sealed class MainForm : Form
                     EntryAssembly = Path.GetFileName(handle.Package.PackagePath),
                     TargetFramework = handle.Package.TargetFramework,
                     PackageName = handle.Package.PackageName,
-                    Enabled = handle.Package.Enabled
+                    Enabled = handle.Package.Enabled,
+                    ForceReinstall = handle.Package.ForceReinstall
                 },
                 IsDiscovered = false,
                 Handle = handle,

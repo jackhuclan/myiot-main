@@ -60,4 +60,10 @@ public sealed class PluginPackageEntry
     /// 是否启用；保持与 <see cref="PluginEntry"/> 一致的显式启用语义，默认 false。
     /// </summary>
     public bool Enabled { get; set; }
+
+    /// <summary>
+    /// 是否强制重新安装：为 true 时跳过插件缓存中“已存在且已安装的同名 NuGet 包可直接复用”的判断，
+    /// 无论缓存是否存在都重新解压并安装；默认 false，保持原有缓存复用行为。
+    /// </summary>
+    public bool ForceReinstall { get; set; }
 }

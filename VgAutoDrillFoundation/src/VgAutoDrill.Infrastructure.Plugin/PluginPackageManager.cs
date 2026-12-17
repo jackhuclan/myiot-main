@@ -226,6 +226,8 @@ internal sealed class PluginPackageManager : IPluginPackageManager
     {
         ArgumentNullException.ThrowIfNull(entry);
         if (!entry.Enabled) return null;
+        // 强制重新安装：跳过缓存直接加载路径，交由 LoadPackageAsync 重新解压安装
+        if (entry.ForceReinstall) return null;
         if (string.IsNullOrWhiteSpace(entry.SetupItemName) || string.IsNullOrWhiteSpace(entry.PackageId))
             return null;
 

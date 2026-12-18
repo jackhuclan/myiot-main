@@ -28,14 +28,15 @@ internal static class Program
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(configuration);
         services.AddSingleton<IGreetingPlugin, DefaultGreetingPlugin>();
+        services.AddTransient<MainForm>();
+        //services.AddPackages(configuration);
         services.AddPluginRuntime(configuration);
         using var provider = services.BuildServiceProvider();
 
+        var mainForm = provider.GetRequiredService<MainForm>();
         var packageManager = provider.GetRequiredService<IPluginPackageManager>();
-        var defaultGreetingPlugin = provider.GetRequiredService<IGreetingPlugin>();
         packageManager.LoadConfiguredPackagesAsync().GetAwaiter().GetResult();
-        Application.Run(new MainForm(packageManager, defaultGreetingPlugin));
-        // 退出后 provider 释放会再次确保所有动态插件已卸载
+        Application.Run(mainForm);
     }
 
     private static void ShowFatal(Exception? exception)

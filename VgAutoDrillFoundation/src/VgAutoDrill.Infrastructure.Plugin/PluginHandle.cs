@@ -1,5 +1,7 @@
 namespace VgAutoDrill.Infrastructure.Plugin;
 
+using Microsoft.Extensions.Configuration;
+
 /// <summary>
 /// 包插件句柄，卸载后 IsLoaded 变为 false，Services 置空。
 /// </summary>
@@ -24,6 +26,11 @@ public sealed class PluginHandle
     /// 插件独立服务容器，未加载或已卸载时为 null。
     /// </summary>
     public IServiceProvider? Services { get; internal set; }
+
+    /// <summary>
+    /// 插件合并后的配置（宿主配置 + 插件配置），未显式赋值时为 null；仅在创建/初始化句柄时由运行时注入。
+    /// </summary>
+    public IConfiguration Configuration { get; internal set; } = null!;
 
     /// <summary>
     /// 从插件容器解析服务。

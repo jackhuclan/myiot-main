@@ -26,11 +26,6 @@ public interface IPluginInfo
     bool Enabled { get; set; }
 
     /// <summary>
-    /// 插件加载模式（静态启动加载或动态包加载兼容标记）。
-    /// </summary>
-    PluginLoadMode LoadMode { get; set; }
-
-    /// <summary>
     /// 插件所在目录。
     /// </summary>
     string PluginDirectory { get; set; }

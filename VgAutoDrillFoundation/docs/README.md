@@ -146,8 +146,8 @@ The flow in one sentence: `UsePlugins()` reads the enabled plugin entries from c
 |-----------|------|----------------|
 | `IHostBuilder.UsePlugins()` | Host extension | Entry point of the framework. Hooks a `ConfigureServices` callback that loads and installs all enabled plugins. Must be called **just before** `Build()`. An `IServiceCollection` overload is also available for scenarios without a `HostBuilder`. |
 | `PluginSetupOptions` | Configuration model | The `List<PluginEntry>` bound from the `PluginSetupOptions` section of the host configuration. |
-| `PluginEntry` | Configuration model | One plugin declaration: `Enabled` (on/off switch), `PluginDirectory` (plugin directory, defaults to the app base directory), `AssemblyFileName` (plugin assembly file, supports wildcards), `PluginName` (class name of the plugin's setup type), `LoadMode` (`Static` default / `Dynamic`). |
-| `PluginSetupSelector` | Loader (internal) | Filters enabled entries with `LoadMode=Static`, loads the plugin assemblies via `Assembly.LoadFrom`, discovers non-abstract `IPluginSetupItem` implementations whose class name matches `PluginName`, and creates descriptors. |
+| `PluginEntry` | Configuration model | One plugin declaration: `Enabled` (on/off switch), `PluginDirectory` (plugin directory, defaults to the app base directory), `AssemblyFileName` (plugin assembly file, supports wildcards), `PluginName` (class name of the plugin's setup type). |
+| `PluginSetupSelector` | Loader (internal) | Filters enabled entries, loads the plugin assemblies via `Assembly.LoadFrom`, discovers non-abstract `IPluginSetupItem` implementations whose class name matches `PluginName`, and creates descriptors. |
 | `PluginSetupDescriptor` | Descriptor | Immutable description of a plugin (file path, name, assembly, setup type, `PluginEntry`). Its `Create()` instantiates the setup class. |
 | `IPluginSetupItem` | Plugin contract | The interface every plugin implements: exposes `PluginDescriptor` and performs `Install(IServiceCollection, IConfigurationBuilder)` — self-registration of configuration and services. |
 | `IDynamicPluginSetup` | Optional lifecycle contract | Extends `IPluginSetupItem` with `OnLoaded(IServiceProvider)` / `OnUnloading()` callbacks; legacy plugins can still load in `Dynamic` mode without implementing it. |
@@ -295,7 +295,7 @@ await manager.UnloadAsync(dynamicEntry.PluginName);            // unload (handle
 | `IDynamicPluginSetup` | Optional lifecycle contract | Adds `OnLoaded(IServiceProvider)` and `OnUnloading()`; legacy plugins work without it |
 | `IPluginManager` | Dynamic runtime | `Load` / `LoadConfiguredPlugins` / `UnloadAsync` / `ReloadAsync` / `GetService<T>` |
 | `PluginHandle` | Runtime handle | `IsLoaded`, `Services`, `GetService<T>()`; invalidated on unload |
-| `PluginEntry` | Configuration entry | `Enabled`, `PluginDirectory` (relative paths resolve against the host base directory), `AssemblyFileName`, `PluginName`, `LoadMode` |
+| `PluginEntry` | Configuration entry | `Enabled`, `PluginDirectory` (relative paths resolve against the host base directory), `AssemblyFileName`, `PluginName` |
 
 Discovery and registration: `PluginSetupOptions` is an array of `PluginEntry`; the runtime locates the assembly from `PluginDirectory + AssemblyFileName`, finds the non-abstract `IPluginSetupItem` type whose class name exactly equals `PluginName`, instantiates it via `PluginSetupDescriptor` (constructor receives the descriptor), and calls `Install` against the plugin's own container. Dynamic plugins never enter the host container; resolve their services through the handle or `IPluginManager.GetService<T>(pluginName)`.
 

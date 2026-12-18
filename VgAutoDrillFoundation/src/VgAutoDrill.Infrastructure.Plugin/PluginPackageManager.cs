@@ -1,6 +1,5 @@
 ﻿using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using NuGet.Frameworks;
 using NuGet.Packaging;
@@ -19,8 +18,8 @@ internal sealed class PluginPackageManager : IPluginPackageManager
 {
     private readonly IConfiguration _configuration;
     private readonly ILogger<PluginPackageManager>? _logger;
-    private readonly IServiceCollection? _hostServices;
-    private readonly NuGetPluginInstaller _installer;
+    private readonly PluginPackageLoader _loader;
+    private readonly PreloadedPluginPackages? _preloadedPackages;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<string, PluginHandle> _handles = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DynamicPluginContext> _contexts = new(StringComparer.OrdinalIgnoreCase);
@@ -30,12 +29,12 @@ internal sealed class PluginPackageManager : IPluginPackageManager
     public PluginPackageManager(
         IConfiguration configuration,
         ILogger<PluginPackageManager>? logger = null,
-        IServiceCollection? hostServices = null)
+        PreloadedPluginPackages? preloadedPackages = null)
     {
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
         _logger = logger;
-        _hostServices = hostServices;
-        _installer = new NuGetPluginInstaller(new NuGetLoggerAdapter(logger));
+        _loader = new PluginPackageLoader(logger);
+        _preloadedPackages = preloadedPackages;
     }
 
     public event Action<PluginPackageEntry>? Loading;
@@ -117,7 +116,14 @@ internal sealed class PluginPackageManager : IPluginPackageManager
         try
         {
             ThrowIfDisposed();
-            return await LoadPackageCoreAsync(entry, cancellationToken).ConfigureAwait(false);
+            var loaded = await _loader
+                .LoadPackageAsync(
+                    entry,
+                    validateRequest: () => EnsureNotLoaded(entry),
+                    onLoading: () => RaiseEvent(Loading, entry, nameof(Loading)),
+                    cancellationToken)
+                .ConfigureAwait(false);
+            return CompleteLoadedPlugin(loaded);
         }
         finally
         {
@@ -128,13 +134,15 @@ internal sealed class PluginPackageManager : IPluginPackageManager
     public async Task<IReadOnlyCollection<PluginHandle>> LoadConfiguredPackagesAsync(CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        var options = _configuration.GetSection(nameof(PluginPackageOptions)).Get<PluginPackageOptions>();
-        if (options is null || options.Count == 0)
+        var entries = PluginPackageLoader.ReadEnabledEntries(_configuration);
+        if (entries.Count == 0)
             return Array.Empty<PluginHandle>();
 
         var loaded = new List<PluginHandle>();
-        foreach (var entry in options.Where(x => x.Enabled))
+        foreach (var entry in entries)
         {
+            if (_preloadedPackages?.Contains(entry.PackageId) == true) continue;
+
             bool alreadyLoaded;
             lock (_sync)
             {
@@ -205,7 +213,14 @@ internal sealed class PluginPackageManager : IPluginPackageManager
             }
 
             await UnloadCoreAsync(packageId).ConfigureAwait(false);
-            return await LoadPackageCoreAsync(packageEntry, cancellationToken).ConfigureAwait(false);
+            var loaded = await _loader
+                .LoadPackageAsync(
+                    packageEntry,
+                    validateRequest: () => EnsureNotLoaded(packageEntry),
+                    onLoading: () => RaiseEvent(Loading, packageEntry, nameof(Loading)),
+                    cancellationToken)
+                .ConfigureAwait(false);
+            return CompleteLoadedPlugin(loaded);
         }
         finally
         {
@@ -230,44 +245,23 @@ internal sealed class PluginPackageManager : IPluginPackageManager
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        if (!entry.Enabled) return null;
-        // 强制重新安装：跳过缓存直接加载路径，交由 LoadPackageAsync 重新解压安装
-        if (entry.ForceReinstall) return null;
-        if (string.IsNullOrWhiteSpace(entry.SetupItemName) || string.IsNullOrWhiteSpace(entry.PackageId))
-            return null;
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowIfDisposed();
-            EnsureNotLoaded(entry);
-
-            NuGetPluginCacheLayout? layout;
-            try
-            {
-                var packageCache = NuGetPluginInstaller.ResolvePackageCache(entry);
-                var targetFramework = NuGetPluginInstaller.ResolveTargetFramework(entry.TargetFramework);
-                if (!_installer.TryResolveCachedLayout(entry, packageCache, targetFramework, out layout)
-                    || layout is null)
-                {
-                    return null;
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger?.LogWarning(ex, "解析插件 {PluginName} 的包缓存布局失败，回退到解压安装路径。", entry.SetupItemName);
-                return null;
-            }
-
-            RaiseEvent(Loading, entry, nameof(Loading));
-            try
-            {
-                return LoadPluginAssembly(
+            var loaded = await _loader
+                .TryLoadCachedPackageAsync(
                     entry,
-                    layout.EntryAssemblyPath,
-                    layout.ProbeDirectories,
-                    layout.PackageDescription,
-                    installResult: null);
+                    validateRequest: () => EnsureNotLoaded(entry),
+                    onLoading: () => RaiseEvent(Loading, entry, nameof(Loading)),
+                    cancellationToken)
+                .ConfigureAwait(false);
+            if (loaded is null) return null;
+
+            try
+            {
+                return CompleteLoadedPlugin(loaded);
             }
             catch (Exception ex)
             {
@@ -281,39 +275,6 @@ internal sealed class PluginPackageManager : IPluginPackageManager
         }
     }
 
-    private async Task<PluginHandle> LoadPackageCoreAsync(PluginPackageEntry entry, CancellationToken cancellationToken)
-    {
-        ValidateEntry(entry);
-        EnsureNotLoaded(entry);
-
-        RaiseEvent(Loading, entry, nameof(Loading));
-
-        var packageCache = NuGetPluginInstaller.ResolvePackageCache(entry);
-        var targetFramework = NuGetPluginInstaller.ResolveTargetFramework(entry.TargetFramework);
-        var installResult = await _installer
-            .InstallAsync(entry, packageCache, targetFramework, cancellationToken)
-            .ConfigureAwait(false);
-
-        return LoadPluginAssembly(
-            entry,
-            installResult.EntryAssemblyPath,
-            installResult.ProbeDirectories,
-            entry.PackageDescription,
-            installResult);
-    }
-
-    private static void ValidateEntry(PluginPackageEntry entry)
-    {
-        if (string.IsNullOrWhiteSpace(entry.SetupItemName))
-            throw new ArgumentException("SetupItemName 不能为空。", nameof(entry));
-        if (string.IsNullOrWhiteSpace(entry.PackageId))
-            throw new ArgumentException("PackageId 不能为空。", nameof(entry));
-        if (!entry.Enabled)
-            throw new InvalidOperationException($"插件 {entry.SetupItemName} 未启用（Enabled=false），不能加载。");
-        // 空值表示自动选择版本；非空白时在进入安装/缓存流程前统一校验 NuGet 版本格式
-        NuGetPluginInstaller.ValidatePackageVersion(entry);
-    }
-
     private void EnsureNotLoaded(PluginPackageEntry entry)
     {
         lock (_sync)
@@ -324,76 +285,32 @@ internal sealed class PluginPackageManager : IPluginPackageManager
     }
 
     /// <summary>
-    /// 共享的插件程序集加载与注册流程：创建可回收加载上下文、定位安装类、构建独立容器并触发 OnLoaded，
+    /// 在插件独立容器中完成服务与配置注入并触发 OnLoaded；
     /// 全部成功后才注册句柄并触发 Loaded；任一环节失败都会回滚容器、卸载加载上下文且不注册句柄。
     /// </summary>
-    private PluginHandle LoadPluginAssembly(
-        PluginPackageEntry entry,
-        string pluginPath,
-        IReadOnlyList<string> probeDirectories,
-        string packageDescription,
-        NuGetPluginInstallResult? installResult)
+    private PluginHandle CompleteLoadedPlugin(PluginAssemblyHandle loaded)
     {
-        var loadContext = new DynamicPluginLoadContext(pluginPath, probeDirectories);
+        var entry = loaded.Entry;
         try
         {
-            var assembly = loadContext.LoadFromAssemblyPath(pluginPath);
-            var setupType = assembly.GetTypes()
-                .FirstOrDefault(t => !t.IsAbstract
-                                     && t.IsAssignableTo(typeof(IPluginSetupItem))
-                                     && string.Equals(t.Name, entry.SetupItemName, StringComparison.Ordinal));
-
-            if (setupType is null)
-                throw new InvalidOperationException($"程序集 {pluginPath} 中未找到插件安装类 {entry.SetupItemName}。");
-
-            // 静态插件描述符契约仍使用 PluginEntry 承载入口信息；包插件通过 PluginHandle.Package 暴露包配置
-            var descriptorOptions = new PluginEntry
-            {
-                Enabled = true,
-                LoadMode = PluginLoadMode.Dynamic,
-                PluginDirectory = Path.GetDirectoryName(pluginPath) ?? string.Empty,
-                AssemblyFileName = Path.GetFileName(pluginPath),
-                SetupItemName = entry.SetupItemName,
-                DisplayName = entry.PackageId,
-                Version = entry.PackageVersion,
-                Description = packageDescription,
-                PluginPath = pluginPath
-            };
-            var descriptor = new PluginSetupDescriptor(pluginPath, assembly, setupType, descriptorOptions);
-            var setup = descriptor.Create()
-                        ?? throw new InvalidOperationException($"无法创建插件安装类实例：{entry.SetupItemName}。");
-
-            // 复用宿主容器且宿主已提供服务集合时复用宿主集合；否则为插件创建独立服务集合
-            var useHostServices = entry.ReuseHostContainer && _hostServices is not null;
-            var services = useHostServices ? _hostServices! : new ServiceCollection();
-            var configBuilder = new ConfigurationBuilder();
-            configBuilder.AddConfiguration(_configuration, true);
-
-            setup.Install(services, configBuilder);
-
-            var pluginConfiguration = configBuilder.Build();
-            if (useHostServices)
-            {
-                services.RemoveAll<IConfiguration>();
-                services.AddSingleton<IConfiguration>(pluginConfiguration);
-            }
-            else
-            {
-                services.TryAddSingleton<IConfiguration>(pluginConfiguration);
-            }
-            services.TryAddSingleton<IPluginInfo>(descriptorOptions);
+            var services = new ServiceCollection();
+            var pluginConfiguration = PluginSetupInstallation.RegisterPlugin(
+                loaded.Setup,
+                loaded.DescriptorOptions,
+                services,
+                _configuration);
 
             var provider = services.BuildServiceProvider();
             try
             {
-                if (setup is IDynamicPluginSetup dynamicSetup)
+                if (loaded.Setup is IDynamicPluginSetup dynamicSetup)
                     dynamicSetup.OnLoaded(provider);
             }
             catch (Exception ex)
             {
                 // OnLoaded 失败时尽力回滚：先通知插件清理已创建的外部资源（异常隔离，不覆盖原始异常），
                 // 再释放插件独立容器，最后由外层 catch 卸载可回收加载上下文。
-                if (setup is IDynamicPluginSetup dynamicSetup)
+                if (loaded.Setup is IDynamicPluginSetup dynamicSetup)
                 {
                     try
                     {
@@ -410,13 +327,14 @@ internal sealed class PluginPackageManager : IPluginPackageManager
                 throw;
             }
 
-            var context = new DynamicPluginContext(pluginPath, setup, provider, loadContext);
-            entry.PackagePath = pluginPath;
-            entry.PackageDescription = packageDescription;
+            var context = new DynamicPluginContext(loaded.PluginPath, loaded.Setup, provider, loaded.LoadContext);
+            entry.PackagePath = loaded.PluginPath;
+            entry.PackageDescription = loaded.PackageDescription;
             var handle = new PluginHandle(entry)
             {
                 IsLoaded = true,
-                Services = provider
+                Services = provider,
+                Configuration = pluginConfiguration
             };
 
             lock (_sync)
@@ -425,14 +343,14 @@ internal sealed class PluginPackageManager : IPluginPackageManager
                 _handles[entry.PackageId] = handle;
             }
 
-            if (installResult is not null)
+            if (loaded.InstallResult is not null)
             {
                 _logger?.LogInformation(
                     "已加载 NuGet 包插件 {PluginName}（{PackageId} {PackageVersion}，共安装 {PackageCount} 个包）。",
                     entry.SetupItemName,
-                    installResult.RootPackage.Id,
-                    installResult.RootPackage.Version.ToNormalizedString(),
-                    installResult.Packages.Count);
+                    loaded.InstallResult.RootPackage.Id,
+                    loaded.InstallResult.RootPackage.Version.ToNormalizedString(),
+                    loaded.InstallResult.Packages.Count);
             }
             else
             {
@@ -448,7 +366,7 @@ internal sealed class PluginPackageManager : IPluginPackageManager
         }
         catch
         {
-            loadContext.Unload();
+            loaded.Unload();
             throw;
         }
     }

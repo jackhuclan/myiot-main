@@ -18,41 +18,6 @@ public class PluginSetupSelectorTest
     }
 
     [Fact]
-    public void LoadMode_DefaultsToStatic_WhenAbsentInConfiguration()
-    {
-        var pluginSetupOptions = ConfigurePluginSetupOpticonfons("PluginAppSettings.json");
-        Assert.All(pluginSetupOptions, entry => Assert.Equal(PluginLoadMode.Static, entry.LoadMode));
-    }
-
-    [Fact]
-    public void StaticLoading_SkipsDynamicModeEntries()
-    {
-        var pluginSetupOptions = new PluginSetupOptions
-        {
-            new PluginEntry
-            {
-                Enabled = true,
-                PluginDirectory = ".",
-                AssemblyFileName = "UnitTest.VgAutoDrill.Infrastructure.dll",
-                SetupItemName = "FakePluginSetup",
-                LoadMode = PluginLoadMode.Static
-            },
-            new PluginEntry
-            {
-                Enabled = true,
-                PluginDirectory = ".",
-                AssemblyFileName = "UnitTest.VgAutoDrill.Infrastructure.dll",
-                SetupItemName = "FakePluginSetup2",
-                LoadMode = PluginLoadMode.Dynamic
-            }
-        };
-
-        var pluginSetupItems = PluginSetupSelector.LoadFrom(pluginSetupOptions);
-        var item = Assert.Single(pluginSetupItems);
-        Assert.Equal("FakePluginSetup", item.PluginDescriptor.PluginName);
-    }
-
-    [Fact]
     public void LoadFrom_DoesNotLeakDescriptorsAcrossCalls()
     {
         var pluginSetupOptions = ConfigurePluginSetupOpticonfons("PluginAppSettings.json");

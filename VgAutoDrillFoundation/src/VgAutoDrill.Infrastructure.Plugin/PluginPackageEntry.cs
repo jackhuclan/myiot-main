@@ -66,11 +66,4 @@ public sealed class PluginPackageEntry
     /// 无论缓存是否存在都重新解压并安装；默认 false，保持原有缓存复用行为。
     /// </summary>
     public bool ForceReinstall { get; set; }
-
-    /// <summary>
-    /// 是否复用宿主容器：为 true 且宿主提供 ServiceCollection 时，插件服务与配置注册直接写入宿主 ServiceCollection，
-    /// 插件配置覆盖同名宿主配置并替换宿主集合中的 IConfiguration 注册；为 false（或宿主未提供 ServiceCollection）时
-    /// 创建独立 ServiceCollection。默认 true。
-    /// </summary>
-    public bool ReuseHostContainer { get; set; } = true;
 }

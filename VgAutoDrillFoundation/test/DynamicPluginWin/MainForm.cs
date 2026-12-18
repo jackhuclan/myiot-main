@@ -1,5 +1,6 @@
 ﻿using DemoContract;
 using VgAutoDrill.Infrastructure.Plugin;
+using Microsoft.Extensions.Configuration;
 using System.Text;
 
 namespace DynamicPluginWin;
@@ -8,6 +9,7 @@ internal sealed class MainForm : Form
 {
     private readonly IPluginPackageManager _packageManager;
     private readonly IGreetingPlugin _defaultGreetingPlugin;
+    private readonly IConfiguration _configuration;
     private readonly Dictionary<string, PluginListItem> _items = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, IPluginInfo> _infoCache = new(StringComparer.OrdinalIgnoreCase);
 
@@ -22,10 +24,13 @@ internal sealed class MainForm : Form
     private ToolStripStatusLabel _statusLabel = null!;
     private bool _busy;
 
-    public MainForm(IPluginPackageManager packageManager, IGreetingPlugin defaultGreetingPlugin)
+    public MainForm(IPluginPackageManager packageManager,
+        IGreetingPlugin defaultGreetingPlugin,
+        IConfiguration configuration)
     {
         _packageManager = packageManager ?? throw new ArgumentNullException(nameof(packageManager));
         _defaultGreetingPlugin = defaultGreetingPlugin ?? throw new ArgumentNullException(nameof(defaultGreetingPlugin));
+        _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
 
         BuildUi();
 
@@ -36,11 +41,11 @@ internal sealed class MainForm : Form
         {
             try
             {
-                AppendLog($"默认插件问候：{_defaultGreetingPlugin.Greet(nameof(MainForm))}");
+                AppendLog($"插件问候：{_defaultGreetingPlugin.Greet(nameof(MainForm))}");
             }
             catch (Exception ex)
             {
-                AppendLog($"默认插件问候失败：{ex.Message}", true);
+                AppendLog($"插件问候失败：{ex.Message}", true);
             }
 
             DiscoverAndRefresh();
@@ -262,7 +267,7 @@ internal sealed class MainForm : Form
             return;
         }
 
-        var selectedName = SelectedItem?.DiscoveredPackage.SetupItemName;
+        var selectedName = SelectedItem?.DiscoveredPackage.PackageId;
         PluginDiscoveryResult result;
         try
         {
@@ -295,21 +300,21 @@ internal sealed class MainForm : Form
                 item.Handle = handle;
                 item.Info = ResolveInfo(handle);
             }
-            else if (_items.TryGetValue(discovered.SetupItemName, out var old))
+            else if (_items.TryGetValue(discovered.PackageId, out var old))
             {
                 // 保留上次加载失败信息，方便刷新后仍能看到原因
                 item.LoadError = old.LoadError;
             }
 
-            nextItems[discovered.SetupItemName] = item;
+            nextItems[discovered.PackageId] = item;
         }
 
         // 已加载但不在当前扫描目录中的插件也保留在列表里，避免状态丢失
         foreach (var handle in _packageManager.Plugins)
         {
-            if (nextItems.ContainsKey(handle.Package.SetupItemName)) continue;
+            if (nextItems.ContainsKey(handle.Package.PackageId)) continue;
 
-            nextItems[handle.Package.SetupItemName] = new PluginListItem
+            nextItems[handle.Package.PackageId] = new PluginListItem
             {
                 DiscoveredPackage = new PluginPackageEntry
                 {
@@ -349,7 +354,7 @@ internal sealed class MainForm : Form
         if (item is null || item.IsLoaded || _busy) return;
 
         var discoveredPackage = item.DiscoveredPackage;
-        var name = discoveredPackage.SetupItemName;
+        var name = discoveredPackage.PackageId;
 
         SetBusy(true, $"正在解析并加载 {name} ...");
         try
@@ -403,7 +408,7 @@ internal sealed class MainForm : Form
         var item = SelectedItem;
         if (item is null || !item.IsLoaded || _busy) return;
 
-        var name = item.DiscoveredPackage.SetupItemName;
+        var name = item.DiscoveredPackage.PackageId;
         var packageId = item.DiscoveredPackage.PackageId;
         SetBusy(true, $"正在卸载 {name} ...");
         try
@@ -449,26 +454,26 @@ internal sealed class MainForm : Form
 
     private IPluginInfo? ResolveInfo(PluginHandle handle)
     {
-        if (_infoCache.TryGetValue(handle.Package.SetupItemName, out var cached))
+        if (_infoCache.TryGetValue(handle.Package.PackageId, out var cached))
             return cached;
 
         var info = handle.GetService<IPluginInfo>();
-        if (info is not null) _infoCache[handle.Package.SetupItemName] = info;
+        if (info is not null) _infoCache[handle.Package.PackageId] = info;
         return info;
     }
 
     private void RebuildList(string? selectName = null)
     {
-        if (selectName is null) selectName = SelectedItem?.DiscoveredPackage.SetupItemName;
+        if (selectName is null) selectName = SelectedItem?.DiscoveredPackage.PackageId;
 
         _pluginListView.BeginUpdate();
         try
         {
             _pluginListView.Items.Clear();
-            foreach (var item in _items.Values.OrderBy(x => x.DiscoveredPackage.SetupItemName, StringComparer.OrdinalIgnoreCase))
+            foreach (var item in _items.Values.OrderBy(x => x.DiscoveredPackage.PackageId, StringComparer.OrdinalIgnoreCase))
             {
                 var package = item.DiscoveredPackage;
-                var row = new ListViewItem(package.SetupItemName) { Tag = item };
+                var row = new ListViewItem(package.PackageId) { Tag = item };
                 row.SubItems.Add(item.AssemblyFileName);
                 row.SubItems.Add(!string.IsNullOrWhiteSpace(item.Info?.DisplayName)
                     ? item.Info!.DisplayName
@@ -485,7 +490,7 @@ internal sealed class MainForm : Form
                 _pluginListView.Items.Add(row);
 
                 if (selectName is not null &&
-                    string.Equals(item.DiscoveredPackage.SetupItemName, selectName, StringComparison.OrdinalIgnoreCase))
+                    string.Equals(item.DiscoveredPackage.PackageId, selectName, StringComparison.OrdinalIgnoreCase))
                 {
                     row.Selected = true;
                     row.Focused = true;
@@ -511,7 +516,7 @@ internal sealed class MainForm : Form
         }
 
         var builder = new StringBuilder();
-        builder.AppendLine($"插件名称：{item.DiscoveredPackage.SetupItemName}");
+        builder.AppendLine($"插件名称：{item.DiscoveredPackage.PackageId}");
         builder.AppendLine($"NuGet 包：{item.PackageDisplay}");
         builder.AppendLine($"包源目录：{item.DiscoveredPackage.PackageSource}");
         builder.AppendLine($"包文件：{item.DiscoveredPackage.PackagePath}");

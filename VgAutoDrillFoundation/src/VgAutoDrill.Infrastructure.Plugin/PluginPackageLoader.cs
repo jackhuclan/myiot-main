@@ -249,7 +249,8 @@ internal static class PluginSetupInstallation
         ArgumentNullException.ThrowIfNull(baseConfiguration);
 
         var configBuilder = new ConfigurationBuilder();
-        configBuilder.AddConfiguration(baseConfiguration, true);
+        var pluginBasePath = Path.GetDirectoryName(Path.GetFullPath(setup.PluginDescriptor.PluginFilePath));
+        configBuilder.SetBasePath(pluginBasePath).AddConfiguration(baseConfiguration, true);
         setup.Install(services, configBuilder);
 
         var pluginConfiguration = configBuilder.Build();

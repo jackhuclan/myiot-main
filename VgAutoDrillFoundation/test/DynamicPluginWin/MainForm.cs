@@ -1,6 +1,7 @@
 ﻿using DemoContract;
 using VgAutoDrill.Infrastructure.Plugin;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using System.Text;
 
 namespace DynamicPluginWin;
@@ -10,6 +11,7 @@ internal sealed class MainForm : Form
     private readonly IPluginPackageManager _packageManager;
     private readonly IGreetingPlugin _defaultGreetingPlugin;
     private readonly IConfiguration _configuration;
+    private readonly ILogger<MainForm> _logger;
     private readonly Dictionary<string, PluginListItem> _items = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, IPluginInfo> _infoCache = new(StringComparer.OrdinalIgnoreCase);
 
@@ -26,11 +28,13 @@ internal sealed class MainForm : Form
 
     public MainForm(IPluginPackageManager packageManager,
         IGreetingPlugin defaultGreetingPlugin,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        ILogger<MainForm> logger)
     {
         _packageManager = packageManager ?? throw new ArgumentNullException(nameof(packageManager));
         _defaultGreetingPlugin = defaultGreetingPlugin ?? throw new ArgumentNullException(nameof(defaultGreetingPlugin));
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
         BuildUi();
 
@@ -45,7 +49,7 @@ internal sealed class MainForm : Form
             }
             catch (Exception ex)
             {
-                AppendLog($"插件问候失败：{ex.Message}", true);
+                AppendLog($"插件问候失败：{ex.Message}", true, ex);
             }
 
             DiscoverAndRefresh();
@@ -60,6 +64,7 @@ internal sealed class MainForm : Form
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine(ex);
+                _logger.LogError(ex, "关闭界面时释放插件失败");
             }
         };
     }
@@ -275,7 +280,7 @@ internal sealed class MainForm : Form
         }
         catch (Exception ex)
         {
-            AppendLog($"扫描包源目录失败：{ex.GetType().Name}: {ex.Message}", true);
+            AppendLog($"扫描包源目录失败：{ex.GetType().Name}: {ex.Message}", true, ex);
             SetStatus("扫描包源目录失败");
             return;
         }
@@ -382,7 +387,7 @@ internal sealed class MainForm : Form
         catch (Exception ex)
         {
             item.LoadError = $"{ex.GetType().Name}: {ex.Message}";
-            AppendLog($"加载插件 {name} 失败：{item.LoadError}", true);
+            AppendLog($"加载插件 {name} 失败：{item.LoadError}", true, ex);
             if (!IsDisposed)
             {
                 MessageBox.Show(this,
@@ -431,7 +436,7 @@ internal sealed class MainForm : Form
         catch (Exception ex)
         {
             item.LoadError = $"{ex.GetType().Name}: {ex.Message}";
-            AppendLog($"卸载插件 {name} 失败：{item.LoadError}", true);
+            AppendLog($"卸载插件 {name} 失败：{item.LoadError}", true, ex);
             if (!IsDisposed)
             {
                 MessageBox.Show(this,
@@ -562,10 +567,16 @@ internal sealed class MainForm : Form
         _statusLabel.Text = text;
     }
 
-    private void AppendLog(string message, bool isError = false)
+    private void AppendLog(string message, bool isError = false, Exception? exception = null)
     {
         var line = $"[{DateTime.Now:HH:mm:ss}] {(isError ? "错误" : "信息")}：{message}";
         _logTextBox.AppendText(line + Environment.NewLine);
+
+        // 界面日志同步写入 NLog（logs 目录），异常时保留完整堆栈
+        if (isError)
+            _logger.LogError(exception, "{Message}", message);
+        else
+            _logger.LogInformation("{Message}", message);
     }
 
     private static string GetStateText(PluginListItem item)

@@ -21,8 +21,16 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<!-- NLog 日志与 Microsoft.Extensions.Logging 桥接 -->
+		<PackageReference Include="NLog" />
+		<PackageReference Include="NLog.Extensions.Logging" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<!-- 宿主配置随程序集复制到输出目录，运行时基于 AppContext.BaseDirectory 定位 -->
 		<None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+		<!-- NLog 配置文件随程序集复制到输出目录 -->
+		<None Update="NLog.config" CopyToOutputDirectory="PreserveNewest" />
 	</ItemGroup>
 
 

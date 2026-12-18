@@ -1,23 +1,31 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<IsPackable>false</IsPackable>
+		<IsPackable>true</IsPackable>
+		<Version>1.0.3.5</Version>
 		<Description>单元测试用动态插件：验证 IDynamicPluginSetup 生命周期与独立容器</Description>
+		<!-- 插件包不声明 NuGet 依赖：第三方运行时程序集由宿主提供，本地插件安装器仅解析包源目录 -->
+		<SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+		<!-- Debug 包携带调试符号；Release 保持仅包含 DLL/资源的默认行为 -->
+		<AllowedOutputExtensionsInPackageBuildOutputFolder Condition="'$(Configuration)' == 'Debug'">$(AllowedOutputExtensionsInPackageBuildOutputFolder);.pdb</AllowedOutputExtensionsInPackageBuildOutputFolder>
 	</PropertyGroup>
 
 	<ItemGroup>
-		<PackageReference Include="Microsoft.Extensions.Configuration.Json" />
-		<PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+		<!-- 仅保留编译期直接使用的第三方包；PrivateAssets=all 确保不写入包依赖，运行时由宿主提供 -->
+		<PackageReference Include="Microsoft.Extensions.Configuration.Json" PrivateAssets="all" />
+		<PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" PrivateAssets="all" />
 	</ItemGroup>
 
 	<ItemGroup>
-		<ProjectReference Include="..\..\src\VgAutoDrill.Infrastructure.Plugin\VgAutoDrill.Infrastructure.Plugin.csproj" />
-		<ProjectReference Include="..\DemoContract\DemoContract.csproj" />
+		<!-- 所有 ProjectReference 输出随插件包分发，排除在 NuGet 依赖之外，避免重复或版本冲突 -->
+		<ProjectReference Include="..\..\src\VgAutoDrill.Infrastructure.Plugin\VgAutoDrill.Infrastructure.Plugin.csproj" PrivateAssets="all" />
+		<ProjectReference Include="..\DemoContract\DemoContract.csproj" PrivateAssets="all" />
 	</ItemGroup>
 
 	<PropertyGroup>
-		<!-- 多目标打包时按 TFM 将配置写入 lib/{tfm}，与入口程序集同目录。 -->
+		<!-- 多目标打包时按 TFM 将配置与共享契约程序集写入 lib/{tfm}，与入口程序集同目录。 -->
 		<TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);IncludeDynamicProbeConfigInPackage</TargetsForTfmSpecificContentInPackage>
+		<TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);IncludeReferencedProjectOutputsInPackage</TargetsForTfmSpecificBuildOutput>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -30,6 +38,18 @@
 			<TfmSpecificPackageFile Include="$(MSBuildProjectDirectory)\DynamicProbePlugin.json">
 				<PackagePath>lib/$(TargetFramework)/</PackagePath>
 			</TfmSpecificPackageFile>
+		</ItemGroup>
+	</Target>
+
+	<!-- 将 ProjectReference 构建输出纳入包内 lib/{tfm}，使打包产物不依赖外部项目包；Debug 时附带对应 PDB -->
+	<Target Name="IncludeReferencedProjectOutputsInPackage">
+		<ItemGroup>
+			<BuildOutputInPackage Include="$(OutputPath)VgAutoDrill.Infrastructure.Plugin.dll" />
+			<BuildOutputInPackage Include="$(OutputPath)DemoContract.dll" />
+			<BuildOutputInPackage Include="$(OutputPath)VgAutoDrill.Infrastructure.Plugin.pdb"
+			                      Condition="'$(Configuration)' == 'Debug' And Exists('$(OutputPath)VgAutoDrill.Infrastructure.Plugin.pdb')" />
+			<BuildOutputInPackage Include="$(OutputPath)DemoContract.pdb"
+			                      Condition="'$(Configuration)' == 'Debug' And Exists('$(OutputPath)DemoContract.pdb')" />
 		</ItemGroup>
 	</Target>
 

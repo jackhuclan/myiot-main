@@ -377,7 +377,7 @@ internal sealed class MainForm : Form
             if (info is null)
                 AppendLog($"插件 {name} 未注册 IPluginInfo，界面仅显示基础信息。");
 
-            // 仅当插件容器注册了 IGreetingPlugin（如 DynamicPlugin）时调用 Greet 并输出结果
+            // 仅当插件容器注册了 IGreetingPlugin（如示例插件）时调用 Greet 并输出结果
             if (handle.GetService<IGreetingPlugin>() is { } greetingPlugin)
             {
                 var greetingResult = greetingPlugin.Greet(name);

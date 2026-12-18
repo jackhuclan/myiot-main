@@ -7,6 +7,7 @@ using NuGet.Packaging;
 using NuGet.Packaging.Core;
 using NuGet.Versioning;
 using System.IO.Compression;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -21,6 +22,10 @@ public partial class PluginPackageManagerTest
     private const string LegacyPackageId = "DemoPlugin";
     private const string PackageTfm = "net6.0";
     private const string PackageId = "DynamicPlugin";
+
+    // 与待加载插件程序集的实际版本保持一致，避免硬编码版本号
+    private static readonly string DynamicGreetingVersion = AssemblyName.GetAssemblyName(
+        Path.Combine(AppContext.BaseDirectory, "plugins", "DynamicPlugin", "DynamicPlugin.dll")).Version?.ToString() ?? string.Empty;
 
     [Fact]
     public async Task LoadPackageAsync_ResolvesInstallsClosureAndLoadsPlugin()
@@ -43,8 +48,8 @@ public partial class PluginPackageManagerTest
         // 共享契约仍来自默认上下文，类型身份一致
         var greeting = handle.GetService<IGreetingPlugin>();
         Assert.NotNull(greeting);
-        Assert.Equal("DynamicProbe:pkg", greeting!.Greet("pkg"));
-        Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(probeFile));
+        Assert.Equal($"DynamicProbe:pkg (v{DynamicGreetingVersion})", greeting!.Greet("pkg"));
+        Assert.Equal(new[] { "Install", $"OnLoaded:DynamicProbe:loaded (v{DynamicGreetingVersion})" }, ReadProbeStages(probeFile));
 
         // 根包与依赖包按全局包目录布局完整落盘
         var resolver = new VersionFolderPathResolver(env.PackageCache);
@@ -131,7 +136,7 @@ public partial class PluginPackageManagerTest
 
         var handle = Assert.Single(loaded);
         Assert.Equal(ProbePluginName, handle.Package.SetupItemName);
-        Assert.Equal("DynamicProbe:cfg", handle.GetService<IGreetingPlugin>()?.Greet("cfg"));
+        Assert.Equal($"DynamicProbe:cfg (v{DynamicGreetingVersion})", handle.GetService<IGreetingPlugin>()?.Greet("cfg"));
 
         // 重复调用跳过已加载插件；Enabled=false 的条目即使包不存在也不会触发安装
         Assert.Empty(await manager.LoadConfiguredPackagesAsync());
@@ -259,7 +264,7 @@ public partial class PluginPackageManagerTest
         Assert.EndsWith(
             "dynamicplugin/1.0.0/lib/net6.0/DynamicPlugin.dll",
             handle.Package.PackagePath.Replace('\\', '/'));
-        Assert.Equal("DynamicProbe:auto", handle.GetService<IGreetingPlugin>()?.Greet("auto"));
+        Assert.Equal($"DynamicProbe:auto (v{DynamicGreetingVersion})", handle.GetService<IGreetingPlugin>()?.Greet("auto"));
 
         await manager.DisposeAsync();
     }
@@ -280,7 +285,7 @@ public partial class PluginPackageManagerTest
         Assert.EndsWith(
             "dynamicplugin/1.0.0-beta.1/lib/net6.0/DynamicPlugin.dll",
             handle.Package.PackagePath.Replace('\\', '/'));
-        Assert.Equal("DynamicProbe:prerelease", handle.GetService<IGreetingPlugin>()?.Greet("prerelease"));
+        Assert.Equal($"DynamicProbe:prerelease (v{DynamicGreetingVersion})", handle.GetService<IGreetingPlugin>()?.Greet("prerelease"));
 
         await manager.DisposeAsync();
     }
@@ -372,7 +377,7 @@ public partial class PluginPackageManagerTest
         Assert.EndsWith(
             "dynamicplugin/1.0.0/lib/net6.0/DynamicPlugin.dll",
             handle.Package.PackagePath.Replace('\\', '/'));
-        Assert.Equal("DynamicProbe:cached-auto", handle.GetService<IGreetingPlugin>()?.Greet("cached-auto"));
+        Assert.Equal($"DynamicProbe:cached-auto (v{DynamicGreetingVersion})", handle.GetService<IGreetingPlugin>()?.Greet("cached-auto"));
 
         await manager.DisposeAsync();
     }
@@ -508,7 +513,7 @@ public partial class PluginPackageManagerTest
 
         var greeting = handle.GetService<IGreetingPlugin>();
         Assert.NotNull(greeting);
-        Assert.Equal("DynamicProbe:abc", greeting!.Greet("abc"));
+        Assert.Equal($"DynamicProbe:abc (v{DynamicGreetingVersion})", greeting!.Greet("abc"));
 
         var info = handle.GetService<IPluginInfo>();
         Assert.NotNull(info);
@@ -516,11 +521,11 @@ public partial class PluginPackageManagerTest
         Assert.False(string.IsNullOrWhiteSpace(info.Version));
         Assert.False(string.IsNullOrWhiteSpace(info.Description));
 
-        Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(probeFile));
+        Assert.Equal(new[] { "Install", $"OnLoaded:DynamicProbe:loaded (v{DynamicGreetingVersion})" }, ReadProbeStages(probeFile));
 
         Assert.True(await manager.UnloadAsync(PackageId));
         Assert.Equal(
-            new[] { "Install", "OnLoaded:DynamicProbe:loaded", "OnUnloading" },
+            new[] { "Install", $"OnLoaded:DynamicProbe:loaded (v{DynamicGreetingVersion})", "OnUnloading" },
             ReadProbeStages(probeFile));
 
         await manager.DisposeAsync();
@@ -544,13 +549,13 @@ public partial class PluginPackageManagerTest
         Assert.Null(firstHandle.Services);
         Assert.True(secondHandle.IsLoaded);
         Assert.NotSame(firstHandle, secondHandle);
-        Assert.Equal("DynamicProbe:reloaded", secondHandle.GetService<IGreetingPlugin>()?.Greet("reloaded"));
+        Assert.Equal($"DynamicProbe:reloaded (v{DynamicGreetingVersion})", secondHandle.GetService<IGreetingPlugin>()?.Greet("reloaded"));
         Assert.Equal(
             new[]
             {
-                "Install", "OnLoaded:DynamicProbe:loaded",
+                "Install", $"OnLoaded:DynamicProbe:loaded (v{DynamicGreetingVersion})",
                 "OnUnloading",
-                "Install", "OnLoaded:DynamicProbe:loaded"
+                "Install", $"OnLoaded:DynamicProbe:loaded (v{DynamicGreetingVersion})"
             },
             ReadProbeStages(probeFile));
 
@@ -579,7 +584,7 @@ public partial class PluginPackageManagerTest
         var handle = await manager.LoadPackageAsync(env.CreateEntry());
         Assert.True(handle.IsLoaded);
         Assert.Equal(
-            new[] { "Install", "Install", "OnLoaded:DynamicProbe:loaded" },
+            new[] { "Install", "Install", $"OnLoaded:DynamicProbe:loaded (v{DynamicGreetingVersion})" },
             ReadProbeStages(probeFile));
 
         await manager.DisposeAsync();
@@ -599,7 +604,7 @@ public partial class PluginPackageManagerTest
         Assert.Null(manager.Find(PackageId));
         // OnLoaded 失败时回滚调用 OnUnloading，释放已创建的外部资源
         Assert.Equal(
-            new[] { "Install", "OnLoaded:DynamicProbe:loaded", "OnUnloading" },
+            new[] { "Install", $"OnLoaded:DynamicProbe:loaded (v{DynamicGreetingVersion})", "OnUnloading" },
             ReadProbeStages(probeFile));
 
         // 回滚后管理器仍可正常加载同一插件
@@ -610,8 +615,8 @@ public partial class PluginPackageManagerTest
         Assert.Equal(
             new[]
             {
-                "Install", "OnLoaded:DynamicProbe:loaded", "OnUnloading",
-                "Install", "OnLoaded:DynamicProbe:loaded"
+                "Install", $"OnLoaded:DynamicProbe:loaded (v{DynamicGreetingVersion})", "OnUnloading",
+                "Install", $"OnLoaded:DynamicProbe:loaded (v{DynamicGreetingVersion})"
             },
             ReadProbeStages(probeFile));
 
@@ -635,7 +640,7 @@ public partial class PluginPackageManagerTest
         Assert.Null(manager.Find(PackageId));
         Assert.Empty(manager.Plugins);
         Assert.Equal(
-            new[] { "Install", "OnLoaded:DynamicProbe:loaded", "OnUnloading" },
+            new[] { "Install", $"OnLoaded:DynamicProbe:loaded (v{DynamicGreetingVersion})", "OnUnloading" },
             ReadProbeStages(probeFile));
 
         await manager.DisposeAsync();
@@ -807,7 +812,7 @@ public partial class PluginPackageManagerTest
 
         Assert.True(handle.IsLoaded);
         Assert.Same(handle, manager.Find(PackageId));
-        Assert.Equal("DynamicProbe:default", handle.GetService<IGreetingPlugin>()?.Greet("default"));
+        Assert.Equal($"DynamicProbe:default (v{DynamicGreetingVersion})", handle.GetService<IGreetingPlugin>()?.Greet("default"));
         Assert.NotNull(handle.GetService<IPluginInfo>());
 
         await manager.DisposeAsync();
@@ -849,7 +854,7 @@ public partial class PluginPackageManagerTest
         var handle = await manager.LoadPackageAsync(entry);
 
         Assert.True(handle.IsLoaded);
-        Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(probeFile));
+        Assert.Equal(new[] { "Install", $"OnLoaded:DynamicProbe:loaded (v{DynamicGreetingVersion})" }, ReadProbeStages(probeFile));
 
         await manager.DisposeAsync();
     }
@@ -894,7 +899,7 @@ public partial class PluginPackageManagerTest
 
             Assert.True(handle.IsLoaded);
             Assert.True(File.Exists(fullProbeFile), $"相对 ProbeFile 未解析到宿主目录下的 plugins-cache：{fullProbeFile}");
-            Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(fullProbeFile));
+            Assert.Equal(new[] { "Install", $"OnLoaded:DynamicProbe:loaded (v{DynamicGreetingVersion})" }, ReadProbeStages(fullProbeFile));
 
             await manager.DisposeAsync();
         }
@@ -960,7 +965,7 @@ public partial class PluginPackageManagerTest
 
         entry.EntryAssembly = "DynamicPlugin.dll";
         var handle = await manager.LoadPackageAsync(entry);
-        Assert.Equal("DynamicProbe:explicit", handle.GetService<IGreetingPlugin>()?.Greet("explicit"));
+        Assert.Equal($"DynamicProbe:explicit (v{DynamicGreetingVersion})", handle.GetService<IGreetingPlugin>()?.Greet("explicit"));
 
         await manager.DisposeAsync();
     }
@@ -1107,8 +1112,8 @@ public partial class PluginPackageManagerTest
         Assert.EndsWith(
             "dynamicplugin/1.0.0/lib/net6.0/DynamicPlugin.dll",
             handle.Package.PackagePath.Replace('\\', '/'));
-        Assert.Equal("DynamicProbe:cached", handle.GetService<IGreetingPlugin>()?.Greet("cached"));
-        Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(probeFile));
+        Assert.Equal($"DynamicProbe:cached (v{DynamicGreetingVersion})", handle.GetService<IGreetingPlugin>()?.Greet("cached"));
+        Assert.Equal(new[] { "Install", $"OnLoaded:DynamicProbe:loaded (v{DynamicGreetingVersion})" }, ReadProbeStages(probeFile));
 
         await manager.DisposeAsync();
     }
@@ -1134,8 +1139,8 @@ public partial class PluginPackageManagerTest
         Assert.EndsWith(
             "dynamicplugin/1.0.0/lib/net6.0/DynamicPlugin.dll",
             handle.Package.PackagePath.Replace('\\', '/'));
-        Assert.Equal("DynamicProbe:configured", handle.GetService<IGreetingPlugin>()?.Greet("configured"));
-        Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(probeFile));
+        Assert.Equal($"DynamicProbe:configured (v{DynamicGreetingVersion})", handle.GetService<IGreetingPlugin>()?.Greet("configured"));
+        Assert.Equal(new[] { "Install", $"OnLoaded:DynamicProbe:loaded (v{DynamicGreetingVersion})" }, ReadProbeStages(probeFile));
 
         await manager.DisposeAsync();
     }
@@ -1195,8 +1200,8 @@ public partial class PluginPackageManagerTest
         var handle = Assert.Single(loaded);
         Assert.True(handle.IsLoaded);
         Assert.Same(handle, manager.Find(PackageId));
-        Assert.Equal("DynamicProbe:fallback", handle.GetService<IGreetingPlugin>()?.Greet("fallback"));
-        Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(probeFile));
+        Assert.Equal($"DynamicProbe:fallback (v{DynamicGreetingVersion})", handle.GetService<IGreetingPlugin>()?.Greet("fallback"));
+        Assert.Equal(new[] { "Install", $"OnLoaded:DynamicProbe:loaded (v{DynamicGreetingVersion})" }, ReadProbeStages(probeFile));
         // 回退路径完成解压安装：缓存目录落盘且记录安装元数据
         var resolver = new VersionFolderPathResolver(env.PackageCache);
         Assert.True(File.Exists(resolver.GetNupkgMetadataPath(PackageId, NuGetVersion.Parse("1.0.0"))));
@@ -1225,8 +1230,8 @@ public partial class PluginPackageManagerTest
 
         var handle = Assert.Single(loaded);
         Assert.True(handle.IsLoaded);
-        Assert.Equal("DynamicProbe:repaired", handle.GetService<IGreetingPlugin>()?.Greet("repaired"));
-        Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(probeFile));
+        Assert.Equal($"DynamicProbe:repaired (v{DynamicGreetingVersion})", handle.GetService<IGreetingPlugin>()?.Greet("repaired"));
+        Assert.Equal(new[] { "Install", $"OnLoaded:DynamicProbe:loaded (v{DynamicGreetingVersion})" }, ReadProbeStages(probeFile));
         Assert.True(File.Exists(Path.Combine(
             env.PackageCache, "dynamicplugin", "1.0.0", "lib", PackageTfm, "DynamicPlugin.dll")));
 
@@ -1256,8 +1261,8 @@ public partial class PluginPackageManagerTest
 
         var handle = Assert.Single(loaded);
         Assert.True(handle.IsLoaded);
-        Assert.Equal("DynamicProbe:recovered", handle.GetService<IGreetingPlugin>()?.Greet("recovered"));
-        Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(probeFile));
+        Assert.Equal($"DynamicProbe:recovered (v{DynamicGreetingVersion})", handle.GetService<IGreetingPlugin>()?.Greet("recovered"));
+        Assert.Equal(new[] { "Install", $"OnLoaded:DynamicProbe:loaded (v{DynamicGreetingVersion})" }, ReadProbeStages(probeFile));
 
         await manager.DisposeAsync();
     }
@@ -1325,8 +1330,8 @@ public partial class PluginPackageManagerTest
         Assert.Same(cachedHandle, manager.Find(PackageId));
         Assert.Same(uncachedHandle, manager.Find(otherPackageId));
         Assert.Null(manager.Find("Disabled.Plugin"));
-        Assert.Equal("DynamicProbe:mixed-cached", cachedHandle.GetService<IGreetingPlugin>()?.Greet("mixed-cached"));
-        Assert.Equal("DynamicProbe:mixed-installed", uncachedHandle.GetService<IGreetingPlugin>()?.Greet("mixed-installed"));
+        Assert.Equal($"DynamicProbe:mixed-cached (v{DynamicGreetingVersion})", cachedHandle.GetService<IGreetingPlugin>()?.Greet("mixed-cached"));
+        Assert.Equal($"DynamicProbe:mixed-installed (v{DynamicGreetingVersion})", uncachedHandle.GetService<IGreetingPlugin>()?.Greet("mixed-installed"));
         Assert.EndsWith(
             "dynamicplugin/1.0.0/lib/net6.0/DynamicPlugin.dll",
             cachedHandle.Package.PackagePath.Replace('\\', '/'));
@@ -1363,7 +1368,7 @@ public partial class PluginPackageManagerTest
 
         Assert.NotNull(handle);
         Assert.True(handle!.IsLoaded);
-        Assert.Equal("DynamicProbe:cached-false", handle.GetService<IGreetingPlugin>()?.Greet("cached-false"));
+        Assert.Equal($"DynamicProbe:cached-false (v{DynamicGreetingVersion})", handle.GetService<IGreetingPlugin>()?.Greet("cached-false"));
 
         await manager.DisposeAsync();
     }
@@ -1391,8 +1396,8 @@ public partial class PluginPackageManagerTest
 
         Assert.True(handle.IsLoaded);
         Assert.True(File.Exists(cachedDll));
-        Assert.Equal("DynamicProbe:forced", handle.GetService<IGreetingPlugin>()?.Greet("forced"));
-        Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(probeFile));
+        Assert.Equal($"DynamicProbe:forced (v{DynamicGreetingVersion})", handle.GetService<IGreetingPlugin>()?.Greet("forced"));
+        Assert.Equal(new[] { "Install", $"OnLoaded:DynamicProbe:loaded (v{DynamicGreetingVersion})" }, ReadProbeStages(probeFile));
 
         await manager.DisposeAsync();
     }
@@ -1437,8 +1442,8 @@ public partial class PluginPackageManagerTest
 
         var handle = Assert.Single(loaded);
         Assert.True(handle.IsLoaded);
-        Assert.Equal("DynamicProbe:configured-force", handle.GetService<IGreetingPlugin>()?.Greet("configured-force"));
-        Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(probeFile));
+        Assert.Equal($"DynamicProbe:configured-force (v{DynamicGreetingVersion})", handle.GetService<IGreetingPlugin>()?.Greet("configured-force"));
+        Assert.Equal(new[] { "Install", $"OnLoaded:DynamicProbe:loaded (v{DynamicGreetingVersion})" }, ReadProbeStages(probeFile));
 
         await manager.DisposeAsync();
     }
@@ -1459,8 +1464,8 @@ public partial class PluginPackageManagerTest
         var handle = await manager.LoadPackageAsync(entry);
 
         Assert.True(handle.IsLoaded);
-        Assert.Equal("DynamicProbe:forced-fresh", handle.GetService<IGreetingPlugin>()?.Greet("forced-fresh"));
-        Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(probeFile));
+        Assert.Equal($"DynamicProbe:forced-fresh (v{DynamicGreetingVersion})", handle.GetService<IGreetingPlugin>()?.Greet("forced-fresh"));
+        Assert.Equal(new[] { "Install", $"OnLoaded:DynamicProbe:loaded (v{DynamicGreetingVersion})" }, ReadProbeStages(probeFile));
         var resolver = new VersionFolderPathResolver(env.PackageCache);
         Assert.True(File.Exists(resolver.GetNupkgMetadataPath(PackageId, NuGetVersion.Parse("1.0.0"))));
         Assert.True(File.Exists(Path.Combine(
@@ -1495,13 +1500,13 @@ public partial class PluginPackageManagerTest
         Assert.Equal(descriptorCountBeforeLoad, hostServices.Count);
         Assert.DoesNotContain(hostServices, d => d.ServiceType == typeof(IGreetingPlugin));
         Assert.DoesNotContain(hostServices, d => d.ServiceType == typeof(IPluginInfo));
-        Assert.Equal("DynamicProbe:isolated", handle.GetService<IGreetingPlugin>()?.Greet("isolated"));
+        Assert.Equal($"DynamicProbe:isolated (v{DynamicGreetingVersion})", handle.GetService<IGreetingPlugin>()?.Greet("isolated"));
         var resolvedConfiguration = handle.GetService<IConfiguration>();
         Assert.NotNull(resolvedConfiguration);
         Assert.NotSame(hostConfiguration, resolvedConfiguration);
         Assert.NotNull(resolvedConfiguration!["DynamicProbe:ProbeFile"]);
         Assert.Equal("isolated-host", resolvedConfiguration["Host:Name"]);
-        Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(probeFile));
+        Assert.Equal(new[] { "Install", $"OnLoaded:DynamicProbe:loaded (v{DynamicGreetingVersion})" }, ReadProbeStages(probeFile));
 
         await manager.DisposeAsync();
     }
@@ -1532,7 +1537,7 @@ public partial class PluginPackageManagerTest
         var configurationDescriptor = Assert.Single(services, d => d.ServiceType == typeof(IConfiguration));
         Assert.Same(originalConfigurationDescriptor, configurationDescriptor);
         Assert.Same(configuration, configurationDescriptor.ImplementationInstance);
-        Assert.Equal("DynamicProbe:runtime", handle.GetService<IGreetingPlugin>()?.Greet("runtime"));
+        Assert.Equal($"DynamicProbe:runtime (v{DynamicGreetingVersion})", handle.GetService<IGreetingPlugin>()?.Greet("runtime"));
         var resolvedConfiguration = handle.GetService<IConfiguration>();
         Assert.NotNull(resolvedConfiguration);
         Assert.NotSame(configuration, resolvedConfiguration);
@@ -1569,7 +1574,7 @@ public partial class PluginPackageManagerTest
         Assert.Equal(probeFile, resolvedConfiguration!["DynamicProbe:ProbeFile"]);
         Assert.Equal("override-host", resolvedConfiguration["Host:Name"]);
         Assert.Equal(hostProbeFile, hostConfiguration["DynamicProbe:ProbeFile"]);
-        Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(probeFile));
+        Assert.Equal(new[] { "Install", $"OnLoaded:DynamicProbe:loaded (v{DynamicGreetingVersion})" }, ReadProbeStages(probeFile));
 
         await manager.DisposeAsync();
     }
@@ -1626,8 +1631,8 @@ public partial class PluginPackageManagerTest
         var configurationDescriptor = Assert.Single(services, d => d.ServiceType == typeof(IConfiguration));
         Assert.Same(originalConfigurationDescriptor, configurationDescriptor);
         Assert.Same(configuration, configurationDescriptor.ImplementationInstance);
-        Assert.Equal("DynamicProbe:configured-isolated", handle.GetService<IGreetingPlugin>()?.Greet("configured-isolated"));
-        Assert.Equal(new[] { "Install", "OnLoaded:DynamicProbe:loaded" }, ReadProbeStages(probeFile));
+        Assert.Equal($"DynamicProbe:configured-isolated (v{DynamicGreetingVersion})", handle.GetService<IGreetingPlugin>()?.Greet("configured-isolated"));
+        Assert.Equal(new[] { "Install", $"OnLoaded:DynamicProbe:loaded (v{DynamicGreetingVersion})" }, ReadProbeStages(probeFile));
 
         await manager.DisposeAsync();
     }

@@ -4,7 +4,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NLog;
-using NLog.Config;
 using NLog.Extensions.Logging;
 using NLog.Targets;
 
@@ -53,9 +52,9 @@ internal static class Program
             services.AddPluginRuntime(configuration);
             using var provider = services.BuildServiceProvider();
 
-            var mainForm = provider.GetRequiredService<MainForm>();
             var packageManager = provider.GetRequiredService<IPluginPackageManager>();
             packageManager.LoadConfiguredPackagesAsync().GetAwaiter().GetResult();
+            var mainForm = provider.GetRequiredService<MainForm>();
             Application.Run(mainForm);
 
             logger.Info("应用正常退出");

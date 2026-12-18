@@ -103,7 +103,7 @@ public partial class PluginPackageManagerTest
 
             using var provider = services.BuildServiceProvider();
             var greeting = provider.GetRequiredService<IGreetingPlugin>();
-            Assert.Equal("DynamicProbe:add-packages", greeting.Greet("add-packages"));
+            Assert.Equal($"DynamicProbe:add-packages (v{DynamicGreetingVersion})", greeting.Greet("add-packages"));
             Assert.NotNull(provider.GetRequiredService<IPluginInfo>());
 
             var resolvedConfiguration = provider.GetRequiredService<IConfiguration>();
@@ -152,7 +152,7 @@ public partial class PluginPackageManagerTest
         services.AddPackages();
 
         using var provider = services.BuildServiceProvider();
-        Assert.Equal("DynamicProbe:registered", provider.GetRequiredService<IGreetingPlugin>().Greet("registered"));
+        Assert.Equal($"DynamicProbe:registered (v{DynamicGreetingVersion})", provider.GetRequiredService<IGreetingPlugin>().Greet("registered"));
         var resolvedConfiguration = provider.GetRequiredService<IConfiguration>();
         Assert.NotSame(configuration, resolvedConfiguration);
         Assert.Equal(probeFile, resolvedConfiguration["DynamicProbe:ProbeFile"]);
@@ -184,7 +184,7 @@ public partial class PluginPackageManagerTest
         Assert.Same(services, returned);
         Assert.Single(services, d => d.ServiceType == typeof(IGreetingPlugin));
         using var provider = services.BuildServiceProvider();
-        Assert.Equal("DynamicProbe:isolated-failure", provider.GetRequiredService<IGreetingPlugin>().Greet("isolated-failure"));
+        Assert.Equal($"DynamicProbe:isolated-failure (v{DynamicGreetingVersion})", provider.GetRequiredService<IGreetingPlugin>().Greet("isolated-failure"));
         Assert.Equal(new[] { "Install" }, ReadProbeStages(probeFile));
     }
 
@@ -203,7 +203,7 @@ public partial class PluginPackageManagerTest
         services.AddPackages(BuildPackageConfiguration(cachedEntry));
 
         using var provider = services.BuildServiceProvider();
-        Assert.Equal("DynamicProbe:cached-add-packages", provider.GetRequiredService<IGreetingPlugin>().Greet("cached-add-packages"));
+        Assert.Equal($"DynamicProbe:cached-add-packages (v{DynamicGreetingVersion})", provider.GetRequiredService<IGreetingPlugin>().Greet("cached-add-packages"));
         var resolvedConfiguration = provider.GetRequiredService<IConfiguration>();
         Assert.NotNull(resolvedConfiguration["DynamicProbe:ProbeFile"]);
         Assert.Equal(new[] { "Install" }, ReadProbeStages(probeFile));
@@ -222,7 +222,7 @@ public partial class PluginPackageManagerTest
         services.AddPackages(BuildPackageConfiguration(env.CreateEntry()));
 
         using var provider = services.BuildServiceProvider();
-        Assert.Equal("DynamicProbe:fallback-add-packages", provider.GetRequiredService<IGreetingPlugin>().Greet("fallback-add-packages"));
+        Assert.Equal($"DynamicProbe:fallback-add-packages (v{DynamicGreetingVersion})", provider.GetRequiredService<IGreetingPlugin>().Greet("fallback-add-packages"));
         Assert.Equal(new[] { "Install" }, ReadProbeStages(probeFile));
         Assert.True(File.Exists(Path.Combine(
             env.PackageCache, "dynamicplugin", "1.0.0", "lib", PackageTfm, "DynamicPlugin.dll")));
@@ -245,7 +245,7 @@ public partial class PluginPackageManagerTest
         services.AddPackages(BuildPackageConfiguration(entry));
 
         using var provider = services.BuildServiceProvider();
-        Assert.Equal("DynamicProbe:force-add-packages", provider.GetRequiredService<IGreetingPlugin>().Greet("force-add-packages"));
+        Assert.Equal($"DynamicProbe:force-add-packages (v{DynamicGreetingVersion})", provider.GetRequiredService<IGreetingPlugin>().Greet("force-add-packages"));
         Assert.Equal(new[] { "Install" }, ReadProbeStages(probeFile));
     }
 
@@ -266,7 +266,7 @@ public partial class PluginPackageManagerTest
         Assert.Equal(descriptorCountAfterFirstCall, services.Count);
         Assert.Single(services, d => d.ServiceType == typeof(IGreetingPlugin));
         using var provider = services.BuildServiceProvider();
-        Assert.Equal("DynamicProbe:idempotent", provider.GetRequiredService<IGreetingPlugin>().Greet("idempotent"));
+        Assert.Equal($"DynamicProbe:idempotent (v{DynamicGreetingVersion})", provider.GetRequiredService<IGreetingPlugin>().Greet("idempotent"));
         Assert.Equal(new[] { "Install" }, ReadProbeStages(probeFile));
     }
 

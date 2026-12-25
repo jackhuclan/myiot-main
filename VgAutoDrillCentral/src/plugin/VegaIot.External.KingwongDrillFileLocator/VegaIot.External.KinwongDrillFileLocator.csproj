@@ -19,7 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="VgAutoDrill.Fundation" Version="3.7.30.1140" />
+    <PackageReference Include="VgAutoDrill.Fundation" />
   </ItemGroup>
 
   <ItemGroup>

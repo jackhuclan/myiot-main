@@ -2,15 +2,23 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using VgAutoDrill.Central.Core.Handler;
+using VgAutoDrill.Fundation.Drill;
 using VgAutoDrill.Infrastructure.Plugin;
+using KinwongLocator = VegaIot.External.KinwongDrillFileLocator.KinwongDrillFileLocator;
 
 namespace VegaIot.External.ChongdaDrillFileLocator;
 
 public class KinwongPluginSetup : IPluginSetupItem
 {
-    public KinwongPluginSetup() { PluginName = "KingWongPluginSetup"; }
+    public KinwongPluginSetup(PluginSetupDescriptor pluginSetupDescriptor)
+    {
+        PluginDescriptor = pluginSetupDescriptor;
+        PluginName = "KingWongPluginSetup";
+    }
 
     public string PluginName { get; }
+
+    public PluginSetupDescriptor PluginDescriptor { get; }
 
     public void Install(IServiceCollection services, IConfiguration configuration)
     {
@@ -21,6 +29,6 @@ public class KinwongPluginSetup : IPluginSetupItem
         }
 
         services.Configure<DrillFilePathOptions>(configuration.GetSection(nameof(DrillFilePathOptions)));
-        services.TryAddSingleton(ServiceDescriptor.Singleton<IDrillFilePathLocator, KinwongDrillFileLocator>());
+        services.TryAddSingleton(ServiceDescriptor.Singleton<IDrillFilePathLocator, KinwongLocator>());
     }
 }

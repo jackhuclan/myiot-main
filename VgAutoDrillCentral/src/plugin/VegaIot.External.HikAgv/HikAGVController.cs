@@ -136,7 +136,7 @@ public class HikAGVController : Controller
                         t.HikResponseKey == status.taskCode).FirstOrDefault();
         if (agvTask == null
             || !status.taskCode.ToLower().Contains("vega")
-            || status.method.IsNullOrEmpty())
+            || string.IsNullOrEmpty(status.method))
         {
             _logger.LogInformation($"未找到中控下发的任务，任务编号:{status.taskCode}");
             _logger.LogWarning($"未找到中控下发的任务，任务编号:{status.taskCode}");

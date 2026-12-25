@@ -1,4 +1,5 @@
-﻿using AutoMapper;
+using AutoMapper;
+using Microsoft.Extensions.Logging.Abstractions;
 using VgAutoDrill.Central.Core.AutoMapper;
 using VgAutoDrill.Central.Core.Mes.Model;
 using VgAutoDrill.Fundation.Iot.Models;
@@ -16,9 +17,9 @@ public class AutoMapperTest
         {
             cfg.AddIgnoreMapAttribute();
             cfg.CreateMap<ScheduleTaskWithRequest, DrillScheduleTask>();
-        });
+        }, NullLoggerFactory.Instance);
 
-        var mapper = new Mapper(configuration);
+        var mapper = configuration.CreateMapper();
 
         var scheduleOfDb = new ScheduleTaskWithRequest
         {
